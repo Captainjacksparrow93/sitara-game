@@ -24,7 +24,8 @@ export function Results() {
 
   const pct = discountFor(score);
   // The server issues the coupon; offline, the same code is derived locally from the session id.
-  const coupon = result?.coupon ?? (pct > 0 && playId ? { code: couponCode(playId, pct), pct } : null);
+  // Online, the server's answer is final (one coupon per customer, anti-cheat checks).
+  const coupon: ScoreResult["coupon"] = result ? result.coupon : pct > 0 && playId ? { code: couponCode(playId, pct), pct } : null;
   const next = MILESTONES.find((m) => score < m.score);
 
   useEffect(() => {
@@ -103,22 +104,36 @@ export function Results() {
               <span>best streak</span>
             </div>
             <div>
-              <b>{result ? `#${result.rank}` : "—"}</b>
-              <span>{result ? `of ${result.total}` : offline ? "saved offline" : "ranking…"}</span>
+              <b>{result?.rank ? `#${result.rank}` : "—"}</b>
+              <span>{result?.rank ? `of ${result.total}` : result ? "not ranked" : offline ? "saved offline" : "ranking…"}</span>
             </div>
           </div>
 
-          {coupon ? (
+          {coupon && (coupon.pct > 0) ? (
             <div className="coupon" data-testid="coupon">
               <div className="pct">{coupon.pct}% OFF</div>
               <div className="code">{coupon.code}</div>
-              <div className="applied">✓ Coupon applied to your number</div>
-              <div className="note">Show this code at the Sitara by Vini counter to redeem.</div>
+              {coupon.redeemed ? (
+                <div className="applied">✓ Already redeemed · one coupon per customer</div>
+              ) : (
+                <>
+                  <div className="applied">✓ Coupon applied to your number</div>
+                  <div className="note">
+                    {coupon.pct > pct ? "You keep your best coupon. " : ""}Show this code at the Sitara by Vini counter to redeem.
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="so-close">
+              {!next ? (
+                <>Great score! Please see our staff at the counter.</>
+              ) : (
+                <>
               So close! You needed <b>{(next!.score - score).toLocaleString()} more points</b> for <b>{next!.pct}% off</b>. Try another round
               or a different game!
+                </>
+              )}
             </div>
           )}
 

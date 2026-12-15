@@ -16,7 +16,9 @@ import { GemModel } from "./GemModel";
 
 const COLS = 7;
 const ROWS = 7;
-const PTS_PER_GEM = 45;
+const PTS_PER_GEM = 25;
+/** A match streak only survives if the next match comes within this many seconds. */
+const STREAK_WINDOW = 4;
 
 type Tile = { type: GemType; r: number; c: number; x: number; y: number; clearT: number; spin: number };
 type Mode = "idle" | "swap" | "unswap" | "clear" | "fall";
@@ -52,6 +54,7 @@ export function MatchGame() {
     clearTimer: 0,
     cascade: 0,
     streak: 0,
+    lastMatchAt: -99,
     sel: null as null | { r: number; c: number },
     down: null as null | { r: number; c: number; x: number; y: number; swiped: boolean },
     idle: 0,
@@ -182,13 +185,21 @@ export function MatchGame() {
     let bonusSec = 0;
     for (const run of runs) {
       run.forEach((t) => cleared.add(t));
-      if (run.length >= 5) bonusSec = Math.max(bonusSec, 3);
-      else if (run.length === 4) bonusSec = Math.max(bonusSec, 2);
+      if (run.length >= 5) bonusSec = Math.max(bonusSec, 2);
+      else if (run.length === 4) bonusSec = Math.max(bonusSec, 1);
     }
     s.cascade += 1;
-    if (s.cascade === 1) s.streak += 1;
-    const mult = multiplierFor(s.streak);
-    const pts = cleared.size * PTS_PER_GEM * s.cascade * mult;
+    if (s.cascade === 1) {
+      // Slow play breaks the streak, so the multiplier rewards speed as well as skill.
+      if (round.elapsed - s.lastMatchAt > STREAK_WINDOW && s.streak > 0) {
+        s.streak = 0;
+        store.breakCombo();
+      }
+      s.streak += 1;
+      s.lastMatchAt = round.elapsed;
+    }
+    const mult = multiplierFor(s.streak, 3);
+    const pts = cleared.size * PTS_PER_GEM * Math.min(3, s.cascade) * mult;
     store.addPoints(pts, s.streak);
     if (bonusSec) addTime(bonusSec);
 

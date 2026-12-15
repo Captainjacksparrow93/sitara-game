@@ -1,5 +1,5 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import { displayName } from "./validate";
+import { displayName, validateName } from "./validate";
 import type { GameMode } from "./modes";
 
 let _sql: NeonQueryFunction<false, false> | null = null;
@@ -45,6 +45,10 @@ export function ensureSchema() {
         started_at    timestamptz NOT NULL DEFAULT now(),
         completed_at  timestamptz
       )`;
+      // Additive upgrades (safe to re-run): server-side open time for anti-cheat timing, and a reason
+      // when a result was held back from coupons/leaderboards.
+      await q`ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now()`;
+      await q`ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS flagged text`;
       await q`CREATE INDEX IF NOT EXISTS game_sessions_player_idx ON game_sessions (player_id)`;
       await q`CREATE INDEX IF NOT EXISTS game_sessions_board_idx ON game_sessions (mode, score DESC) WHERE score IS NOT NULL`;
       await q`CREATE TABLE IF NOT EXISTS coupons (
@@ -75,12 +79,16 @@ export async function topScores(mode: GameMode, limit = 10): Promise<LeaderRow[]
     FROM (
       SELECT DISTINCT ON (player_id) player_id, score, discount_pct, completed_at
       FROM game_sessions
-      WHERE mode = ${mode} AND score IS NOT NULL
+      WHERE mode = ${mode} AND score IS NOT NULL AND score > 0 AND flagged IS NULL
       ORDER BY player_id, score DESC, completed_at ASC
     ) b
     JOIN players p ON p.id = b.player_id
     ORDER BY b.score DESC, b.completed_at ASC
-    LIMIT ${limit}`) as { name: string; score: number; discount_pct: number }[];
+    LIMIT ${limit * 3}`) as { name: string; score: number; discount_pct: number }[];
+  // Entries made before the stricter name rules ("Asdfb") stay in the data but never reach the public board.
   // Only first name + initial ever leaves the server.
-  return rows.map((r) => ({ name: displayName(r.name), score: r.score, discount: r.discount_pct }));
+  return rows
+    .filter((r) => !validateName(r.name))
+    .slice(0, limit)
+    .map((r) => ({ name: displayName(r.name), score: r.score, discount: r.discount_pct }));
 }

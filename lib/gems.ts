@@ -9,13 +9,13 @@ export type GemDef = {
 };
 
 export const GEMS: Record<GemType, GemDef> = {
-  diamond: { type: "diamond", label: "Diamond", points: 150, color: "#eef6ff", scale: 0.95 },
-  ring: { type: "ring", label: "Gold Ring", points: 180, color: "#f3cf7a", scale: 0.95 },
-  sapphire: { type: "sapphire", label: "Sapphire", points: 120, color: "#5b84ff", scale: 0.9 },
-  ruby: { type: "ruby", label: "Ruby", points: 100, color: "#ff3d7f", scale: 0.85 },
-  emerald: { type: "emerald", label: "Emerald", points: 100, color: "#2ee39a", scale: 0.85 },
-  pearl: { type: "pearl", label: "Pearl", points: 80, color: "#fff4e6", scale: 0.72 },
-  star: { type: "star", label: "Sitara Star", points: 400, color: "#ffd25e", scale: 1.05 },
+  diamond: { type: "diamond", label: "Diamond", points: 90, color: "#eef6ff", scale: 0.95 },
+  ring: { type: "ring", label: "Gold Ring", points: 100, color: "#f3cf7a", scale: 0.95 },
+  sapphire: { type: "sapphire", label: "Sapphire", points: 75, color: "#5b84ff", scale: 0.9 },
+  ruby: { type: "ruby", label: "Ruby", points: 60, color: "#ff3d7f", scale: 0.85 },
+  emerald: { type: "emerald", label: "Emerald", points: 60, color: "#2ee39a", scale: 0.85 },
+  pearl: { type: "pearl", label: "Pearl", points: 50, color: "#fff4e6", scale: 0.72 },
+  star: { type: "star", label: "Sitara Star", points: 250, color: "#ffd25e", scale: 1.05 },
   bomb: { type: "bomb", label: "Bomb", points: 0, color: "#ff5a1f", scale: 1 },
 };
 

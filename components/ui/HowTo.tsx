@@ -16,7 +16,7 @@ export function HowTo() {
     body = (
       <>
         <p className="muted">
-          Jewels fly toward you. <b>Tap them</b> before they pass. You have <b>{secs} seconds</b>. Chain catches for up to <b>×5</b>.
+          Jewels fly toward you. <b>Tap them</b> before they pass. You have <b>{secs} seconds</b>. Chain catches for up to <b>×4</b> (every 8 in a row).
         </p>
         <div className="legend">
           {PRECIOUS.map((t) => (
@@ -39,7 +39,7 @@ export function HowTo() {
             <GemIcon type="bomb" size={76} />
             <div>
               <b>BOMB: don&apos;t tap!</b>
-              <span>Black with a red ring, a skull and a lit fuse. Costs 3 seconds and your combo.</span>
+              <span>Black with a red ring, a skull and a lit fuse. Costs 3 seconds, 300 points and your combo.</span>
             </div>
           </div>
         </div>
@@ -57,7 +57,7 @@ export function HowTo() {
         <div className="step">
           <span className="n">2</span>
           <span>
-            Land it on a velvet stand: near <b>300</b>, middle <b>500</b>, far <b>800</b>. Dead centre = <b>PERFECT ×1.5</b>.
+            Land it on a velvet stand: near <b>150</b>, middle <b>250</b>, far <b>400</b>. Dead centre = <b>PERFECT ×1.5</b>.
           </span>
         </div>
         <div className="step">
@@ -80,13 +80,13 @@ export function HowTo() {
         <div className="step">
           <span className="n">2</span>
           <span>
-            Line up <b>3 or more</b> of the same jewel to clear them. Match 4 = <b>+2 seconds</b>, match 5 = <b>+3 seconds</b>.
+            Line up <b>3 or more</b> of the same jewel to clear them. Match 4 = <b>+1 second</b>, match 5 = <b>+2 seconds</b>.
           </span>
         </div>
         <div className="step">
           <span className="n">3</span>
           <span>
-            Falling jewels can set off <b>chain reactions</b> that multiply your points. You have {secs} seconds.
+            Keep matching within <b>4 seconds</b> to build your streak; chain reactions multiply points. {secs} seconds.
           </span>
         </div>
       </div>

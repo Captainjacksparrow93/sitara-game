@@ -522,3 +522,9 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
 .art-catch { display: flex; align-items: flex-end; gap: 2px; transform: translateY(4px); }
 .leaderboard li.lb-gap { display: block; border-top: 0; text-align: center; }
 .on-dark .card .eyebrow, .on-dark .leaderboard.card .eyebrow { color: var(--plum); font-weight: 700; }
+.phone-block { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 32px; text-align: center; color: var(--cream); }
+.phone-block .logo { width: min(72vw, 320px); }
+.phone-block h1 { color: var(--cream); font-size: 32px; }
+.phone-block h1 em { color: var(--gold-2); }
+.phone-block p { margin: 0; max-width: 30em; line-height: 1.6; color: var(--lilac-200); font-size: 15px; }
+.phone-block .cta { text-decoration: none; font-size: 14px; padding: 16px 28px; }

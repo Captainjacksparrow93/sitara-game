@@ -12,8 +12,8 @@ the ✦ sparkle motif, the brand logo and the brand taglines.
 | Game | Input | Round | How to score |
 | --- | --- | --- | --- |
 | **Sparkle Catch** | Tap | 45 s | Tap jewels flying toward you. The **Sitara Star** starts a double-points rush. **Bombs** (black, red warning ring, white skull, lit fuse) cost 3 s and your combo. |
-| **Royal Ring Toss** | Swipe up | 45 s | Throw gold rings onto velvet stands: 300 / 500 / 800 points by distance, ×1.5 for a perfect, ×2 on the glowing golden stand. |
-| **Jewel Match** | Swipe / tap-tap | 60 s | Classic match-3 on a 7×7 board. Cascades multiply points; matches of 4 or 5 add time. |
+| **Royal Ring Toss** | Swipe up | 45 s | Throw gold rings onto velvet stands: 150 / 250 / 400 points by distance, ×1.5 for a perfect, ×2 on the glowing golden stand. |
+| **Jewel Match** | Swipe / tap-tap | 60 s | Classic match-3 on a 7×7 board. Cascades multiply points; matches of 4 or 5 add 1–2 s; the streak breaks after 4 s without a match. |
 
 ### Milestones and coupons (every game)
 

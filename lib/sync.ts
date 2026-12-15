@@ -24,7 +24,7 @@ export type ScoreResult = {
   rank: number;
   total: number;
   leaderboard: LeaderRow[];
-  coupon: { code: string; pct: number } | null;
+  coupon: { code: string; pct: number; redeemed?: boolean } | null;
 };
 
 const KEY = "sitara.pendingPlays.v1";

@@ -22,12 +22,12 @@ type Peg = { base: THREE.Vector3; x: number; z: number; points: number; golden: 
 type Ring = { active: boolean; t: number; from: THREE.Vector3; to: THREE.Vector3; peg: Peg | null; landed: number; dir: number; fail: boolean };
 
 const PEG_LAYOUT: { x: number; z: number; points: number }[] = [
-  { x: -2.6, z: -2, points: 300 },
-  { x: 2.6, z: -2, points: 300 },
-  { x: 0, z: -5, points: 500 },
-  { x: -3.6, z: -8, points: 500 },
-  { x: 3.6, z: -8, points: 500 },
-  { x: 0, z: -12, points: 800 },
+  { x: -2.6, z: -2, points: 150 },
+  { x: 2.6, z: -2, points: 150 },
+  { x: 0, z: -5, points: 250 },
+  { x: -3.6, z: -8, points: 250 },
+  { x: 3.6, z: -8, points: 250 },
+  { x: 0, z: -12, points: 400 },
 ];
 
 export function TossGame() {
@@ -164,7 +164,7 @@ export function TossGame() {
       best.stack = Math.min(best.stack + 1, 6);
       s.streak += 1;
       const perfect = bestD < 0.22;
-      const mult = multiplierFor(s.streak) * (best.golden ? 2 : 1);
+      const mult = multiplierFor(s.streak, 3) * (best.golden ? 2 : 1);
       const pts = Math.round(best.points * (perfect ? 1.5 : 1)) * mult;
       store.addPoints(pts, s.streak);
       const sp = screenPos(new THREE.Vector3(best.x, TABLE_Y + 2.2, best.z), camera);

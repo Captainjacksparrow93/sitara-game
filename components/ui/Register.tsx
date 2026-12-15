@@ -4,7 +4,7 @@ import { GAME } from "@/lib/config";
 import { useGame } from "@/lib/store";
 import { sfx } from "@/lib/audio";
 import { saveLead } from "@/lib/flow";
-import { cleanName, validateEmail, validateName, validatePhone } from "@/lib/validate";
+import { cleanName, normalizePhone, validateEmail, validateName, validatePhone } from "@/lib/validate";
 import { Brand } from "./Brand";
 import { OnScreenKeyboard, type KbLayout } from "./OnScreenKeyboard";
 
@@ -37,7 +37,7 @@ export function Register() {
 
   const set = (f: Field, v: string) => {
     if (f === "name") v = titleCase(v.replace(/[^\p{L}\p{M} .'-]/gu, "").replace(/\s{2,}/g, " ")).slice(0, 60);
-    if (f === "phone") v = v.replace(/\D/g, "").slice(0, GAME.countryCode === "+91" ? 10 : 14);
+    if (f === "phone") v = v.replace(/\D/g, "").slice(0, GAME.countryCode === "+91" ? 12 : 15); // room for a typed 91/0 prefix
     if (f === "email") v = v.replace(/\s/g, "").slice(0, 120);
     setVals((s) => ({ ...s, [f]: v }));
   };
@@ -55,7 +55,7 @@ export function Register() {
     if (!valid || submitting) return;
     setSubmitting(true);
     sfx.go();
-    const player = { name: cleanName(vals.name), phone: vals.phone, email: vals.email.trim().toLowerCase(), consent };
+    const player = { name: cleanName(vals.name), phone: normalizePhone(vals.phone, GAME.countryCode), email: vals.email.trim().toLowerCase(), consent };
     const store = useGame.getState();
     store.register(player);
     // Fire-and-forget: the lead is queued locally first, so it's safe even if the network is down.

@@ -14,7 +14,8 @@ const POOL = 32;
 const SPAWN_Z = -60;
 const PASS_Z = 6.5;
 const RUSH_SEC = 6;
-const BOMB_PENALTY = 3;
+const BOMB_PENALTY = 3; // seconds
+export const BOMB_POINTS = 300;
 
 type Gem = {
   active: boolean;
@@ -106,8 +107,8 @@ export function CatchGame() {
     if (g.type === "bomb") {
       s.combo = 0;
       addTime(-BOMB_PENALTY);
-      store.hitBad();
-      store.popup({ x, y, text: `BOOM! −${BOMB_PENALTY}s`, color: "#ff6a3d", big: true });
+      store.hitBad(BOMB_POINTS);
+      store.popup({ x, y, text: `BOOM! −${BOMB_PENALTY}s −${BOMB_POINTS}`, color: "#ff6a3d", big: true });
       fx.shake = 1;
       fx.bursts.push({ pos: g.pos.clone(), color: "#ff5a1f", count: 60, power: 12 });
       fx.bursts.push({ pos: g.pos.clone(), color: "#ffd25e", count: 60, power: 6 });

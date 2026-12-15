@@ -35,6 +35,9 @@ export function discountFor(score: number): number {
   return pct;
 }
 
+/** Highest score a real round can plausibly reach. Anything above is held back as tampering. */
+export const MAX_PLAUSIBLE_SCORE = 40_000;
+
 /** Coupon code derived from the game-session id, so it works even while the kiosk is offline. */
 export function couponCode(sessionId: string, pct: number) {
   return `SITARA${pct}-${sessionId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
