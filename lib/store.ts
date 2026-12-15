@@ -1,0 +1,83 @@
+"use client";
+import { create } from "zustand";
+import { GAME } from "./config";
+
+export type Phase = "attract" | "register" | "howto" | "countdown" | "playing" | "results";
+
+export type Player = { name: string; phone: string; email: string; consent: boolean };
+
+export type Popup = { id: number; x: number; y: number; text: string; color: string; big?: boolean };
+
+type GameState = {
+  phase: Phase;
+  player: Player | null;
+  playId: string | null;
+  startedAt: string | null;
+
+  score: number;
+  combo: number;
+  bestCombo: number;
+  gems: number;
+  timeLeft: number; // whole seconds, for the HUD
+  rushActive: boolean;
+  flash: number; // increments to trigger a red flash
+  popups: Popup[];
+
+  setPhase: (p: Phase) => void;
+  register: (p: Player) => void;
+  newRound: () => void;
+  addPoints: (pts: number, combo: number) => void;
+  breakCombo: () => void;
+  hitOnyx: () => void;
+  setTime: (t: number) => void;
+  setRush: (r: boolean) => void;
+  popup: (p: Omit<Popup, "id">) => void;
+  removePopup: (id: number) => void;
+  reset: () => void;
+};
+
+let popupId = 0;
+
+export const uuid = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+      });
+
+const roundDefaults = {
+  score: 0,
+  combo: 0,
+  bestCombo: 0,
+  gems: 0,
+  timeLeft: GAME.durationSec,
+  rushActive: false,
+  popups: [] as Popup[],
+};
+
+export const useGame = create<GameState>((set) => ({
+  phase: "attract",
+  player: null,
+  playId: null,
+  startedAt: null,
+  flash: 0,
+  ...roundDefaults,
+
+  setPhase: (phase) => set({ phase }),
+  register: (player) => set({ player }),
+  newRound: () => set({ ...roundDefaults, playId: uuid(), startedAt: new Date().toISOString() }),
+  addPoints: (pts, combo) =>
+    set((s) => ({ score: s.score + pts, combo, bestCombo: Math.max(s.bestCombo, combo), gems: s.gems + 1 })),
+  breakCombo: () => set({ combo: 0 }),
+  hitOnyx: () => set((s) => ({ combo: 0, flash: s.flash + 1 })),
+  setTime: (timeLeft) => set({ timeLeft }),
+  setRush: (rushActive) => set({ rushActive }),
+  popup: (p) => set((s) => ({ popups: [...s.popups.slice(-14), { ...p, id: ++popupId }] })),
+  removePopup: (id) => set((s) => ({ popups: s.popups.filter((p) => p.id !== id) })),
+  reset: () => set({ phase: "attract", player: null, playId: null, startedAt: null, ...roundDefaults }),
+}));
+
+export function multiplierFor(combo: number) {
+  return Math.min(5, 1 + Math.floor(combo / 5));
+}
