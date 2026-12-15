@@ -183,7 +183,7 @@ export function TossGame() {
   }
 
   useFrame((state, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.1); // real speed down to 10 fps on weak devices
     const s = st.current;
     const t = state.clock.elapsedTime;
     s.cooldown = Math.max(0, s.cooldown - dt);

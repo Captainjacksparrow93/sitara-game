@@ -521,4 +521,4 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
 }
 .art-catch { display: flex; align-items: flex-end; gap: 2px; transform: translateY(4px); }
 .leaderboard li.lb-gap { display: block; border-top: 0; text-align: center; }
-.on-dark .card .eyebrow, .on-dark .leaderboard.card .eyebrow { color: var(--mauve); }
+.on-dark .card .eyebrow, .on-dark .leaderboard.card .eyebrow { color: var(--plum); font-weight: 700; }

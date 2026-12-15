@@ -45,7 +45,7 @@ export function Bursts() {
   );
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.1); // real speed down to 10 fps on weak devices
     while (fx.bursts.length) {
       const b = fx.bursts.shift()!;
       const slot = slots.current[next.current];

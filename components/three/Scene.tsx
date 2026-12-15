@@ -144,7 +144,7 @@ function StarTunnel({ count }: { count: number }) {
     if (!pts) return;
     speed.current += (fx.speed - speed.current) * Math.min(1, dt * 2);
     const arr = pts.geometry.attributes.position.array as Float32Array;
-    const d = speed.current * Math.min(dt, 0.05);
+    const d = speed.current * Math.min(dt, 0.1);
     for (let i = 2; i < arr.length; i += 3) {
       arr[i] += d;
       if (arr[i] > 10) arr[i] -= 160;

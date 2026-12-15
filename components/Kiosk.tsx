@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
+import { PerformanceMonitor } from "@react-three/drei";
 import { ACESFilmicToneMapping } from "three";
 import { Scene } from "./three/Scene";
 import { useGame } from "@/lib/store";
@@ -18,10 +19,20 @@ import { Results } from "./ui/Results";
 export default function Kiosk() {
   const phase = useGame((s) => s.phase);
   const flash = useGame((s) => s.flash);
+  // Quality adapts to the device: start from a hardware hint, then watch the real frame rate.
+  // First lower the render resolution; if it's still slow, switch off bloom and thin the particles.
   const [lite, setLite] = useState(false);
+  const [dpr, setDpr] = useState(1.5);
 
   useEffect(() => {
-    setLite(new URLSearchParams(window.location.search).has("lite"));
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const weak = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+    if (new URLSearchParams(window.location.search).has("lite") || weak) {
+      setLite(true);
+      setDpr(1);
+    } else {
+      setDpr(Math.min(1.75, window.devicePixelRatio || 1));
+    }
     const stopSync = startBackgroundSync();
     // Kiosk hardening: no long-press menus, no pinch zoom, unlock audio on first touch.
     const noMenu = (e: Event) => e.preventDefault();
@@ -43,10 +54,25 @@ export default function Kiosk() {
     <div className="kiosk">
       <Canvas
         className="stage"
-        dpr={lite ? 1 : [1, 1.75]}
+        dpr={dpr}
         camera={{ position: [0, 0, 8], fov: 55, near: 0.1, far: 200 }}
         gl={{ antialias: !lite, powerPreference: "high-performance", toneMapping: ACESFilmicToneMapping }}
       >
+        <PerformanceMonitor
+          bounds={() => [45, 58]}
+          flipflops={4}
+          onDecline={() =>
+            setDpr((d) => {
+              if (d <= 1) setLite(true); // already at 1×: drop the expensive effects too
+              return Math.max(1, Math.round((d - 0.25) * 100) / 100);
+            })
+          }
+          onIncline={() => setDpr((d) => Math.min(lite ? 1.25 : 1.75, window.devicePixelRatio || 1, d + 0.25))}
+          onFallback={() => {
+            setLite(true);
+            setDpr(1);
+          }}
+        />
         <Scene lite={lite} />
       </Canvas>
 
