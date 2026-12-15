@@ -43,6 +43,9 @@ html, body {
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 
 .loading, .kiosk { position: fixed; inset: 0; }
+/* Same gradient as the 3D backdrop (components/three/textures.ts), so a late or dropped WebGL frame
+   on a slow kiosk PC looks identical instead of flashing a dark patch. */
+.kiosk, .loading { background: radial-gradient(ellipse 75% 75% at 50% 42%, #8b3c80 0%, #5a1c52 45%, #250a24 100%); }
 .loading { display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, var(--plum-700), var(--plum-900) 70%); }
 .stage { position: absolute !important; inset: 0; touch-action: none; }
 .overlay { position: absolute; inset: 0; pointer-events: none; }
@@ -140,32 +143,76 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
 }
 .pulse { animation: pulse 2.2s ease-in-out infinite; }
 
-/* ---------- Attract ---------- */
-.attract { justify-content: space-between; padding: calc(var(--u) * 4) 0 calc(var(--u) * 2.5); cursor: pointer; }
-.attract-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.4); }
-.attract-bottom { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); width: 100%; }
-.attract .headline { font-size: calc(var(--u) * 4.4); text-align: center; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5); }
+/* ---------- Attract ----------
+   Three zones that never overlap: brand + call to action, an empty stage for the 3D ring,
+   and the leaderboard. Landscape = columns, portrait = rows. HeroGems.tsx sizes the ring to the stage. */
+.attract {
+  display: grid;
+  padding: 0;
+  gap: 0;
+  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "logo  stage board"
+    "cta   stage board"
+    "marq  marq  marq";
+  align-items: center;
+}
+.a-logo, .a-cta, .a-board { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.a-logo { grid-area: logo; align-self: end; padding: calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 1); }
+.a-stage { grid-area: stage; align-self: stretch; }
+.a-cta { grid-area: cta; align-self: start; gap: calc(var(--u) * 1.8); padding: 0 calc(var(--u) * 3); }
+.a-board { grid-area: board; padding: calc(var(--u) * 3); justify-content: center; }
+.a-board .leaderboard { width: 100%; max-width: calc(var(--u) * 64); }
+.a-marquee { grid-area: marq; }
+/* Soft plum glow behind the brand text so stars and swooshes never cut through it. */
+.a-logo::before, .a-cta::before {
+  content: ""; position: absolute; inset: -10% -6%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(29, 7, 28, 0.55), rgba(29, 7, 28, 0));
+}
+.attract .logo-lg { width: min(100%, calc(var(--u) * 54)); }
+.attract .headline { font-size: calc(var(--u) * 5); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
+.attract .eyebrow { font-size: calc(var(--u) * 1.7); }
+.attract .cta { font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 2.1) calc(var(--u) * 7); }
+.a-board .leaderboard li { font-size: calc(var(--u) * 2.2); padding-block: calc(var(--u) * 1); }
+.a-board .lb-title { font-size: calc(var(--u) * 3.4); }
+.leaderboard li { text-align: left; }
 .offer-pill {
-  display: inline-flex; align-items: center; gap: calc(var(--u) * 1.2);
+  display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 calc(var(--u) * 2);
   padding: calc(var(--u) * 1) calc(var(--u) * 2.6);
   border-radius: 999px;
-  background: rgba(255, 248, 252, 0.1);
-  border: 1px solid rgba(243, 207, 122, 0.5);
+  background: rgba(29, 7, 28, 0.6);
+  border: 1px solid rgba(243, 207, 122, 0.55);
   color: var(--gold-1);
-  font-size: calc(var(--u) * 1.9);
-  letter-spacing: 0.06em;
+  font-size: calc(var(--u) * 2.2);
+  letter-spacing: 0.04em;
 }
 .offer-pill b { color: var(--gold-2); }
-.attract-lb { width: min(92vw, calc(var(--u) * 60)); }
-.marquee { width: 100%; overflow: hidden; border-block: 1px solid rgba(243, 207, 122, 0.25); padding: calc(var(--u) * 1) 0; background: rgba(29, 7, 28, 0.35); }
-.marquee-track { display: inline-flex; white-space: nowrap; animation: marquee 38s linear infinite; font-family: var(--font-display); font-size: calc(var(--u) * 2.8); color: var(--lilac-200); }
+.marquee { width: 100%; overflow: hidden; border-block: 1px solid rgba(243, 207, 122, 0.25); padding: calc(var(--u) * 1) 0; background: rgba(29, 7, 28, 0.7); }
+.marquee-track { display: inline-flex; white-space: nowrap; animation: marquee 38s linear infinite; font-family: var(--font-display); font-size: calc(var(--u) * 2.6); color: var(--lilac-200); }
 .marquee-track span { padding: 0 calc(var(--u) * 2); }
 .marquee-track i { font-style: normal; color: var(--gold-2); }
 .fs-btn { position: absolute; top: 12px; right: 12px; width: 48px; height: 48px; border-radius: 12px; border: 1px solid rgba(243,207,122,.4); background: rgba(0,0,0,.2); color: var(--gold-1); opacity: 0.35; font-size: 22px; }
 
+@media (orientation: portrait) {
+  .attract {
+    grid-template-columns: minmax(0, 1fr);
+    /* The stage band (17%–46% of the height) must match HeroGems attractLayout(). */
+    grid-template-rows: 17vh 29vh auto minmax(0, 1fr) auto;
+    grid-template-areas: "logo" "stage" "cta" "board" "marq";
+  }
+  .a-logo { padding: calc(var(--u) * 3) calc(var(--u) * 4) 0; align-self: center; }
+  .attract .logo-lg { width: min(60vw, 13vh * 1.69); }
+  .attract .headline { font-size: calc(var(--u) * 4.4); }
+  .a-cta { padding: calc(var(--u) * 1) calc(var(--u) * 4) 0; }
+  .a-board { align-self: start; padding: calc(var(--u) * 2.4) calc(var(--u) * 4); }
+  .a-board .leaderboard { max-width: calc(var(--u) * 76); }
+}
+
 /* ---------- Leaderboard ---------- */
 .leaderboard { padding: calc(var(--u) * 2) calc(var(--u) * 2.4); width: 100%; }
-.leaderboard.on-dark { background: rgba(29, 7, 28, 0.5); border: 1px solid rgba(243, 207, 122, 0.35); border-radius: calc(var(--u) * 2.2); backdrop-filter: blur(10px); color: var(--cream); }
+.leaderboard.on-dark { background: linear-gradient(180deg, rgba(42, 12, 40, 0.94), rgba(29, 7, 28, 0.96)); border: 1px solid rgba(243, 207, 122, 0.45); border-radius: calc(var(--u) * 2.2); box-shadow: 0 20px 50px rgba(10, 2, 10, 0.55); color: var(--cream); }
 .lb-head { text-align: center; margin-bottom: calc(var(--u) * 1); }
 .lb-title { font-family: var(--font-display); font-size: calc(var(--u) * 3); }
 .leaderboard.on-dark .lb-title { color: var(--cream); }
@@ -173,7 +220,7 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
 .leaderboard ol { list-style: none; margin: 0; padding: 0; }
 .leaderboard li {
   display: grid;
-  grid-template-columns: calc(var(--u) * 4.4) 1fr auto auto;
+  grid-template-columns: calc(var(--u) * 4.4) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: calc(var(--u) * 1.2);
   padding: calc(var(--u) * 0.8) calc(var(--u) * 1);
@@ -186,7 +233,8 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
 .lb-rank.r1 { background: linear-gradient(135deg, #fff1c7, #d4a650); color: #3a2205; }
 .lb-rank.r2 { background: linear-gradient(135deg, #f4f4f8, #a9adb8); color: #1a1a22; }
 .lb-rank.r3 { background: linear-gradient(135deg, #f7c9a8, #b06f45); color: #2a1305; }
-.lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-gap { text-align: center; opacity: 0.5; letter-spacing: 0.3em; font-size: calc(var(--u) * 1.4); padding: 2px 0; }
 .lb-score { font-weight: 700; color: var(--plum); font-variant-numeric: tabular-nums; }
 .leaderboard.on-dark .lb-score { color: var(--gold-2); }
 .lb-badge { font-size: calc(var(--u) * 1.25); font-weight: 700; letter-spacing: 0.08em; padding: 3px calc(var(--u) * 0.9); border-radius: 999px; white-space: nowrap; }
@@ -472,3 +520,5 @@ h1 em, h2 em, h3 em { color: var(--mauve); font-style: italic; }
   .pulse, .hud.rush::after, .marquee-track, .logo { animation: none; }
 }
 .art-catch { display: flex; align-items: flex-end; gap: 2px; transform: translateY(4px); }
+.leaderboard li.lb-gap { display: block; border-top: 0; text-align: center; }
+.on-dark .card .eyebrow, .on-dark .leaderboard.card .eyebrow { color: var(--mauve); }

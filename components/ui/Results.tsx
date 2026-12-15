@@ -19,6 +19,8 @@ export function Results() {
   const [offline, setOffline] = useState(false);
   const [left, setLeft] = useState(GAME.resultsResetSec);
   const sent = useRef(false);
+  // Keep the board on screen however many people have played.
+  const [limit] = useState(() => (window.innerHeight > window.innerWidth ? 5 : 8));
 
   const pct = discountFor(score);
   // The server issues the coupon; offline, the same code is derived locally from the session id.
@@ -147,7 +149,14 @@ export function Results() {
           </div>
           <div className="auto-reset">Returning to start in {Math.max(0, left)}s</div>
         </div>
-        <Leaderboard rows={rows} highlight={me} eyebrow="Leaderboard" title={MODES[mode].title} />
+        <Leaderboard
+          rows={rows}
+          highlight={me}
+          meRank={result?.rank ?? (me ? rows.findIndex((r) => r === me) + 1 : null)}
+          limit={limit}
+          eyebrow="Leaderboard"
+          title={MODES[mode].title}
+        />
       </div>
     </div>
   );

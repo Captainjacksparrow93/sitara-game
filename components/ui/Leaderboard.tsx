@@ -8,14 +8,17 @@ export function Leaderboard({
   limit = 10,
   dark = false,
   dots,
+  meRank,
 }: {
   rows: LeaderRow[];
-  highlight?: { name: string; score: number } | null;
+  highlight?: { name: string; score: number; discount?: number } | null;
   title?: string;
   eyebrow?: string;
   limit?: number;
   dark?: boolean;
   dots?: { count: number; active: number };
+  /** The highlighted player's real rank; their row is pinned below the list if they're outside it. */
+  meRank?: number | null;
 }) {
   let marked = false;
   return (
@@ -31,16 +34,28 @@ export function Leaderboard({
           {rows.slice(0, limit).map((r, i) => {
             const me = !marked && highlight && r.name === highlight.name && r.score === highlight.score;
             if (me) marked = true;
-            const d = r.discount ?? 0;
             return (
               <li key={i} className={me ? "me" : ""}>
                 <span className={`lb-rank r${i + 1}`}>{i + 1}</span>
                 <span className="lb-name">{r.name}</span>
-                <span className={`lb-badge ${d >= 20 ? "b20" : d >= 10 ? "b10" : "none"}`}>{d > 0 ? `${d}% OFF ✦` : "—"}</span>
+                <Badge d={r.discount ?? 0} />
                 <span className="lb-score">{r.score.toLocaleString()}</span>
               </li>
             );
           })}
+          {!marked && highlight && meRank && meRank > limit && (
+            <>
+              <li className="lb-gap" aria-hidden>
+                · · ·
+              </li>
+              <li className="me">
+                <span className="lb-rank">{meRank}</span>
+                <span className="lb-name">{highlight.name}</span>
+                <Badge d={highlight.discount ?? 0} />
+                <span className="lb-score">{highlight.score.toLocaleString()}</span>
+              </li>
+            </>
+          )}
         </ol>
       )}
       {dots && (
@@ -52,4 +67,8 @@ export function Leaderboard({
       )}
     </div>
   );
+}
+
+function Badge({ d }: { d: number }) {
+  return <span className={`lb-badge ${d >= 20 ? "b20" : d >= 10 ? "b10" : "none"}`}>{d > 0 ? `${d}% OFF ✦` : "—"}</span>;
 }

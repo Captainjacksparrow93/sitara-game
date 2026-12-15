@@ -46,39 +46,49 @@ export function Attract() {
 
   return (
     <div className="screen attract on-dark" onPointerUp={start}>
-      <div className="attract-top">
+      <div className="a-logo">
         <Brand />
-        <div className="eyebrow light">Play · Score · Unlock your discount</div>
       </div>
 
-      <div className="attract-bottom">
+      {/* Empty on purpose: the 3D ring shows through here (see HeroGems attractLayout). */}
+      <div className="a-stage" aria-hidden />
+
+      <div className="a-cta">
+        <div className="eyebrow light">Play · Score · Unlock your discount</div>
         <h1 className="headline">
           Three games. <em>One sparkling reward.</em>
         </h1>
         <div className="offer-pill">
-          ✦ Score <b>10,000</b> for <b>10% off</b> · <b>20,000</b> for <b>20% off</b> ✦
+          <span>
+            ✦ <b>10,000</b> pts = <b>10% off</b>
+          </span>
+          <span>
+            ✦ <b>20,000</b> pts = <b>20% off</b>
+          </span>
         </div>
         <button className="cta gold pulse" type="button">
           Tap to Play
         </button>
-        <div className="attract-lb">
-          <Leaderboard
-            dark
-            rows={boards[mode] ?? []}
-            limit={5}
-            eyebrow="Top Sparklers"
-            title={MODES[mode].title}
-            dots={{ count: MODE_ORDER.length, active: idx }}
-          />
-        </div>
-        <div className="marquee" aria-hidden>
-          <div className="marquee-track">
-            {line.map((t, i) => (
-              <span key={i}>
-                {t} <i>✦</i>
-              </span>
-            ))}
-          </div>
+      </div>
+
+      <div className="a-board">
+        <Leaderboard
+          dark
+          rows={boards[mode] ?? []}
+          limit={5}
+          eyebrow="Top Sparklers"
+          title={MODES[mode].title}
+          dots={{ count: MODE_ORDER.length, active: idx }}
+        />
+      </div>
+
+      <div className="marquee a-marquee" aria-hidden>
+        <div className="marquee-track">
+          {line.map((t, i) => (
+            <span key={i}>
+              {t} <i>✦</i>
+            </span>
+          ))}
         </div>
       </div>
 
