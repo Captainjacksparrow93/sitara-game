@@ -1,7 +1,9 @@
 // Shared by the browser form and the API so both apply the same rules.
+import { isMode, type GameMode } from "./modes";
 
 export type PlayInput = {
   id: string;
+  mode?: GameMode;
   name: string;
   phone: string; // digits only, without country code
   countryCode: string; // e.g. "+91"
@@ -54,7 +56,7 @@ export function isUuid(v: unknown): v is string {
 
 /** Server-side: validate and normalise an incoming payload. */
 export function parsePlay(body: unknown):
-  | { ok: true; value: Required<Omit<PlayInput, "countryCode">> & { phoneE164: string } }
+  | { ok: true; value: Required<Omit<PlayInput, "countryCode" | "mode">> & { phoneE164: string; mode: GameMode | null } }
   | { ok: false; error: string } {
   if (!body || typeof body !== "object") return { ok: false, error: "Invalid body" };
   const b = body as Record<string, unknown>;
@@ -82,6 +84,8 @@ export function parsePlay(body: unknown):
     ok: true,
     value: {
       id: b.id,
+      // No mode = lead captured at registration, before a game was chosen.
+      mode: isMode(b.mode) ? b.mode : b.score != null ? "catch" : null,
       name,
       phone,
       phoneE164: `${cc}${phone}`,

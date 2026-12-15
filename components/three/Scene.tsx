@@ -1,69 +1,132 @@
 "use client";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, Sparkles } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
 import { useGame } from "@/lib/store";
 import { fx } from "@/lib/fx";
-import { GameField } from "./GameField";
+import { round } from "@/lib/round";
+import { durationFor } from "@/lib/config";
+import { sfx } from "@/lib/audio";
+import { CatchGame } from "./CatchGame";
+import { TossGame } from "./TossGame";
+import { MatchGame } from "./MatchGame";
 import { HeroGems } from "./HeroGems";
 import { Bursts } from "./Bursts";
-import { dotTexture } from "./dotTexture";
+import { backdropTexture, dotTexture } from "./textures";
 
 export function Scene({ lite }: { lite: boolean }) {
   const phase = useGame((s) => s.phase);
-  const showHero = phase === "attract" || phase === "howto";
+  const mode = useGame((s) => s.mode);
+  const inGame = phase === "playing" || phase === "countdown";
+  const showHero = phase === "attract" || phase === "choose" || phase === "howto";
 
   return (
     <>
-      <color attach="background" args={["#05030a"]} />
-      <fog attach="fog" args={["#05030a", 30, 90]} />
-      <ambientLight intensity={0.25} />
-      <directionalLight position={[4, 6, 8]} intensity={1.6} color="#fff3dc" />
-      <pointLight position={[-6, -3, 4]} intensity={30} color="#ff6fb0" distance={30} />
-      <pointLight position={[6, 3, 2]} intensity={30} color="#7fb2ff" distance={30} />
+      <Backdrop />
+      <fog attach="fog" args={["#2a0c28", 32, 95]} />
+      <ambientLight intensity={0.35} />
+      <directionalLight position={[4, 6, 8]} intensity={1.6} color="#fff3e6" />
+      <pointLight position={[-6, -3, 4]} intensity={30} color="#ff8fd0" distance={30} />
+      <pointLight position={[6, 3, 2]} intensity={25} color="#c9b6ff" distance={30} />
 
-      {/* A studio-style environment built from light panels: gives facets something to sparkle with,
+      {/* A studio environment made of light panels gives facets something to sparkle with,
           and needs no HDR download (works on flaky venue Wi-Fi). */}
       <Environment resolution={256} frames={1}>
         <Lightformer form="ring" intensity={6} color="#ffffff" scale={8} position={[0, 4, -8]} />
         <Lightformer form="rect" intensity={4} color="#ffe2b0" scale={[20, 1.2, 1]} position={[0, 6, 2]} rotation-x={Math.PI / 2} />
         <Lightformer form="rect" intensity={3} color="#ffb3dc" scale={[2, 10, 1]} position={[-7, 0, 0]} rotation-y={Math.PI / 2} />
-        <Lightformer form="rect" intensity={3} color="#a8ccff" scale={[2, 10, 1]} position={[7, 0, 0]} rotation-y={-Math.PI / 2} />
+        <Lightformer form="rect" intensity={3} color="#d9c4ff" scale={[2, 10, 1]} position={[7, 0, 0]} rotation-y={-Math.PI / 2} />
         <Lightformer form="circle" intensity={8} color="#ffffff" scale={2} position={[3, -3, 6]} />
         <Lightformer form="circle" intensity={8} color="#ffffff" scale={1.5} position={[-3, 3, 6]} />
         <Lightformer form="rect" intensity={5} color="#ffffff" scale={[10, 0.6, 1]} position={[0, -5, 3]} rotation-x={-Math.PI / 2} />
-        <Lightformer form="ring" intensity={4} color="#ffd6f0" scale={4} position={[0, 0, 9]} rotation-y={Math.PI} />
       </Environment>
 
-      <StarTunnel count={lite ? 700 : 1600} />
+      <StarTunnel count={lite ? 600 : 1300} />
       <Sparkles count={lite ? 40 : 90} scale={[22, 14, 10]} size={3} speed={0.35} color="#ffd98a" opacity={0.7} />
 
       {showHero && <HeroGems phase={phase} />}
+      {inGame && mode === "catch" && <CatchGame />}
+      {inGame && mode === "toss" && <TossGame />}
+      {inGame && mode === "match" && <MatchGame />}
+      <RoundClock />
       <Celebration active={phase === "results"} />
-      <GameField />
       <Bursts />
-      <CameraRig />
+      <CameraRig still={inGame && mode !== "catch"} />
 
       {!lite && (
         <EffectComposer multisampling={0}>
-          <Bloom mipmapBlur luminanceThreshold={0.62} luminanceSmoothing={0.2} intensity={1.15} radius={0.72} />
-          <Vignette eskil={false} offset={0.22} darkness={0.75} />
+          <Bloom mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.2} intensity={1.0} radius={0.7} />
+          <Vignette eskil={false} offset={0.25} darkness={0.6} />
         </EffectComposer>
       )}
     </>
   );
 }
 
-/** Golden star-dust streaming toward the camera; speed follows game intensity. */
+function Backdrop() {
+  const { scene } = useThree();
+  useEffect(() => {
+    scene.background = backdropTexture();
+  }, [scene]);
+  return null;
+}
+
+/** Runs the timer for whichever game is live. */
+function RoundClock() {
+  const lastSec = useRef(-1);
+  useEffect(
+    () =>
+      useGame.subscribe((s, prev) => {
+        if (s.phase === prev.phase) return;
+        if (s.phase === "countdown") {
+          round.duration = durationFor(s.mode);
+          round.time = round.duration;
+          round.elapsed = 0;
+          round.running = false;
+          s.setTime(round.duration);
+        }
+        if (s.phase === "playing") {
+          round.running = true;
+          lastSec.current = -1;
+        } else {
+          round.running = false;
+        }
+      }),
+    [],
+  );
+  useFrame((_, rawDt) => {
+    if (!round.running) return;
+    // Real time, so a slow kiosk PC still gets an honest 45s round (cap only guards against tab sleep).
+    const dt = Math.min(rawDt, 0.25);
+    round.elapsed += dt;
+    round.time -= dt;
+    const sec = Math.max(0, Math.ceil(round.time));
+    if (sec !== lastSec.current) {
+      lastSec.current = sec;
+      useGame.getState().setTime(sec);
+      if (sec <= 5 && sec > 0) sfx.tick();
+    }
+    if (round.time <= 0) {
+      round.running = false;
+      sfx.end();
+      const st = useGame.getState();
+      st.setRush(false);
+      st.setPhase("results");
+    }
+  });
+  return null;
+}
+
+/** Gold and gem-coloured dust streaming toward the camera; speed follows game intensity. */
 function StarTunnel({ count }: { count: number }) {
   const ref = useRef<THREE.Points>(null);
   const speed = useRef(6);
   const { positions, colors } = useMemo(() => {
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
-    const palette = ["#fff6e0", "#ffd98a", "#ffc2e2", "#cfe2ff"].map((c) => new THREE.Color(c));
+    const palette = ["#fff3d6", "#f3cf7a", "#ffc2e2", "#e5d2ff"].map((c) => new THREE.Color(c));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = 3 + Math.pow(Math.random(), 0.7) * 38;
@@ -95,7 +158,7 @@ function StarTunnel({ count }: { count: number }) {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
         <bufferAttribute attach="attributes-color" args={[colors, 3]} />
       </bufferGeometry>
-      <pointsMaterial map={dotTexture()} size={0.22} vertexColors transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
+      <pointsMaterial map={dotTexture()} size={0.2} vertexColors transparent opacity={0.85} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
     </points>
   );
 }
@@ -103,7 +166,7 @@ function StarTunnel({ count }: { count: number }) {
 /** Fireworks of gem-coloured sparks behind the results card. */
 function Celebration({ active }: { active: boolean }) {
   const next = useRef(0);
-  const colors = ["#ffcc4d", "#ff2d6f", "#22e28c", "#4f7dff", "#e8f4ff", "#f3b4c9"];
+  const colors = ["#ffd25e", "#ff3d7f", "#2ee39a", "#5b84ff", "#eef6ff", "#e9b8f0"];
   useFrame((state) => {
     if (!active) {
       next.current = 0;
@@ -123,16 +186,17 @@ function Celebration({ active }: { active: boolean }) {
   return null;
 }
 
-/** Gentle drift plus screen-shake when an onyx is hit. */
-function CameraRig() {
+/** Gentle drift (off while aiming/matching) plus screen-shake when a bomb goes off. */
+function CameraRig({ still }: { still: boolean }) {
   const { camera } = useThree();
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     fx.shake = Math.max(0, fx.shake - dt * 1.8);
     const s = fx.shake * fx.shake;
-    camera.position.x = Math.sin(t * 0.21) * 0.25 + (Math.random() - 0.5) * s * 0.9;
-    camera.position.y = Math.cos(t * 0.17) * 0.18 + (Math.random() - 0.5) * s * 0.9;
-    camera.lookAt(0, 0, -20);
+    const drift = still ? 0 : 1;
+    camera.position.x = Math.sin(t * 0.21) * 0.25 * drift + (Math.random() - 0.5) * s * 0.9;
+    camera.position.y = Math.cos(t * 0.17) * 0.18 * drift + (Math.random() - 0.5) * s * 0.9;
+    camera.lookAt(camera.position.x * 0.5, camera.position.y * 0.5, -20);
   });
   return null;
 }

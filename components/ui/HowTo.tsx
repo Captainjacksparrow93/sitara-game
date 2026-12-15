@@ -1,21 +1,23 @@
 "use client";
+import type { ReactNode } from "react";
 import { useGame } from "@/lib/store";
-import { GAME } from "@/lib/config";
+import { durationFor } from "@/lib/config";
 import { GEMS, PRECIOUS } from "@/lib/gems";
+import { MODES } from "@/lib/modes";
 import { sfx } from "@/lib/audio";
 import { GemIcon } from "./GemIcon";
 
 export function HowTo() {
-  const player = useGame((s) => s.player);
-  const first = player?.name.split(" ")[0] ?? "";
-  return (
-    <div className="screen howto">
-      <div className="glass card">
-        <h2>Welcome, {first} ✦</h2>
-        <p className="muted">
-          Treasures are flying toward you. <b>Tap them</b> to collect before they pass. You have <b>{GAME.durationSec} seconds</b>.
-        </p>
+  const mode = useGame((s) => s.mode);
+  const secs = durationFor(mode);
 
+  let body: ReactNode;
+  if (mode === "catch") {
+    body = (
+      <>
+        <p className="muted">
+          Jewels fly toward you. <b>Tap them</b> before they pass. You have <b>{secs} seconds</b>. Chain catches for up to <b>×5</b>.
+        </p>
         <div className="legend">
           {PRECIOUS.map((t) => (
             <div className="legend-item" key={t}>
@@ -25,36 +27,100 @@ export function HowTo() {
             </div>
           ))}
         </div>
-
         <div className="specials">
           <div className="special good">
-            <GemIcon type="star" size={64} />
+            <GemIcon type="star" size={68} />
             <div>
               <b>Sitara Star · {GEMS.star.points}</b>
-              <span>Starts a Sitara Rush – double points for 6 seconds!</span>
+              <span>Starts a Sitara Rush: double points for 6 seconds!</span>
             </div>
           </div>
           <div className="special bad">
-            <GemIcon type="onyx" size={64} />
+            <GemIcon type="bomb" size={76} />
             <div>
-              <b>Cursed Onyx</b>
-              <span>Don&apos;t touch! Costs 3 seconds and breaks your combo.</span>
+              <b>BOMB: don&apos;t tap!</b>
+              <span>Black with a red ring, a skull and a lit fuse. Costs 3 seconds and your combo.</span>
             </div>
           </div>
         </div>
+      </>
+    );
+  } else if (mode === "toss") {
+    body = (
+      <div className="steps">
+        <div className="step">
+          <span className="n">1</span>
+          <span>
+            <b>Swipe up</b> from the bottom to throw a golden ring. A longer, faster swipe throws farther.
+          </span>
+        </div>
+        <div className="step">
+          <span className="n">2</span>
+          <span>
+            Land it on a velvet stand: near <b>300</b>, middle <b>500</b>, far <b>800</b>. Dead centre = <b>PERFECT ×1.5</b>.
+          </span>
+        </div>
+        <div className="step">
+          <span className="n">3</span>
+          <span>
+            Hit the glowing <b>golden stand</b> for <b>double points</b>. Ringers in a row build your multiplier. {secs} seconds!
+          </span>
+        </div>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="steps">
+        <div className="step">
+          <span className="n">1</span>
+          <span>
+            <b>Swipe</b> a jewel onto its neighbour (or tap one, then the other) to swap them.
+          </span>
+        </div>
+        <div className="step">
+          <span className="n">2</span>
+          <span>
+            Line up <b>3 or more</b> of the same jewel to clear them. Match 4 = <b>+2 seconds</b>, match 5 = <b>+3 seconds</b>.
+          </span>
+        </div>
+        <div className="step">
+          <span className="n">3</span>
+          <span>
+            Falling jewels can set off <b>chain reactions</b> that multiply your points. You have {secs} seconds.
+          </span>
+        </div>
+      </div>
+    );
+  }
 
-        <p className="tip">Chain catches without missing to build a combo – up to <b>×5 points</b>. Empty taps break it!</p>
-
-        <button
-          className="cta pulse"
-          type="button"
-          onClick={() => {
-            sfx.go();
-            useGame.getState().setPhase("countdown");
-          }}
-        >
-          I&apos;m Ready
-        </button>
+  return (
+    <div className="screen howto">
+      <div className="card">
+        <div className="eyebrow">How to play</div>
+        <h2>
+          <em>{MODES[mode].title}</em>
+        </h2>
+        {body}
+        <div className="goal">
+          <span>Reach</span>
+          <span className="chip c10">10,000 = 10% OFF</span>
+          <span className="chip c20">20,000 = 20% OFF</span>
+        </div>
+        <div className="form-actions">
+          <button type="button" className="ghost" onClick={() => useGame.getState().setPhase("choose")}>
+            Other games
+          </button>
+          <button
+            className="cta pulse"
+            type="button"
+            onClick={() => {
+              sfx.go();
+              useGame.getState().setPhase("countdown");
+            }}
+          >
+            I&apos;m Ready
+          </button>
+        </div>
       </div>
     </div>
   );

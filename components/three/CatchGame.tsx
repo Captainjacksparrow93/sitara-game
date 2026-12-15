@@ -2,22 +2,23 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { GAME } from "@/lib/config";
 import { GEMS, GEM_ORDER, PRECIOUS, pickGemType, type GemType } from "@/lib/gems";
 import { multiplierFor, useGame } from "@/lib/store";
+import { addTime, round } from "@/lib/round";
 import { fx } from "@/lib/fx";
 import { sfx } from "@/lib/audio";
 import { getGemAssets } from "./gemAssets";
+import { GemModel } from "./GemModel";
 
 const POOL = 32;
 const SPAWN_Z = -60;
 const PASS_Z = 6.5;
 const RUSH_SEC = 6;
-const ONYX_PENALTY = 3;
+const BOMB_PENALTY = 3;
 
 type Gem = {
   active: boolean;
-  dying: number; // >0 while playing the collect animation
+  dying: number;
   type: GemType;
   pos: THREE.Vector3;
   speed: number;
@@ -28,7 +29,8 @@ type Gem = {
 
 const tmp = new THREE.Vector3();
 
-export function GameField() {
+/** Sparkle Catch: treasures fly out of the velvet night toward the player – tap to collect, avoid bombs. */
+export function CatchGame() {
   const assets = getGemAssets();
   const { camera, gl, size } = useThree();
   const groups = useRef<(THREE.Group | null)[]>([]);
@@ -44,34 +46,15 @@ export function GameField() {
       scale: 1,
     })),
   );
-  const state = useRef({ running: false, time: 0, spawnIn: 0, rushUntil: 0, elapsed: 0, combo: 0, lastSec: -1 });
+  const st = useRef({ spawnIn: 0.2, rushUntil: 0, combo: 0 });
 
-  // Start / stop with the phase.
-  useEffect(
-    () =>
-      useGame.subscribe((s, prev) => {
-        if (s.phase === prev.phase) return;
-        const st = state.current;
-        if (s.phase === "playing") {
-          Object.assign(st, { running: true, time: GAME.durationSec, spawnIn: 0.2, rushUntil: 0, elapsed: 0, combo: 0, lastSec: -1 });
-          gems.current.forEach((g) => (g.active = false));
-        } else if (prev.phase === "playing") {
-          st.running = false;
-        }
-        if (s.phase !== "playing" && s.phase !== "countdown") {
-          gems.current.forEach((g) => (g.active = false));
-          fx.speed = 6;
-        }
-      }),
-    [],
-  );
+  useEffect(() => () => void (fx.speed = 6), []);
 
   // Touch picking in screen space – far more forgiving than mesh raycasts for fast-moving targets.
   useEffect(() => {
     const el = gl.domElement;
     const onDown = (e: PointerEvent) => {
-      const st = state.current;
-      if (!st.running) return;
+      if (!round.running) return;
       const rect = el.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
@@ -88,11 +71,11 @@ export function GameField() {
         const sy = ((1 - tmp.y) / 2) * rect.height;
         const dist = camera.position.distanceTo(g.pos);
         const radiusPx = (assets.hitRadius[g.type] * g.scale * pxPerUnitAt1) / dist;
-        const reach = Math.max(radiusPx * 1.35, 46);
+        // Bombs get a tighter hit area so near-misses aren't punished.
+        const reach = g.type === "bomb" ? radiusPx * 1.05 : Math.max(radiusPx * 1.35, 46);
         const d = Math.hypot(sx - px, sy - py);
         if (d > reach) continue;
-        // Prefer the target closest to the finger, then the one nearest the camera.
-        const score = d / reach - g.pos.z * 0.002;
+        const score = d / reach - g.pos.z * 0.002 + (g.type === "bomb" ? 0.35 : 0);
         if (score < bestScore) {
           bestScore = score;
           best = g;
@@ -100,8 +83,8 @@ export function GameField() {
       }
       if (!best) {
         // Empty taps break the combo, so careful aim beats frantic tapping.
-        if (st.combo > 0) {
-          st.combo = 0;
+        if (st.current.combo > 0) {
+          st.current.combo = 0;
           useGame.getState().breakCombo();
           sfx.miss();
         }
@@ -115,36 +98,37 @@ export function GameField() {
   }, [gl, camera]);
 
   function hit(g: Gem, x: number, y: number) {
-    const st = state.current;
+    const s = st.current;
     const store = useGame.getState();
     g.dying = 0.0001;
     const def = GEMS[g.type];
 
-    if (g.type === "onyx") {
-      st.combo = 0;
-      st.time = Math.max(0, st.time - ONYX_PENALTY);
-      store.hitOnyx();
-      store.popup({ x, y, text: `−${ONYX_PENALTY}s`, color: "#ff4d6d", big: true });
+    if (g.type === "bomb") {
+      s.combo = 0;
+      addTime(-BOMB_PENALTY);
+      store.hitBad();
+      store.popup({ x, y, text: `BOOM! −${BOMB_PENALTY}s`, color: "#ff6a3d", big: true });
       fx.shake = 1;
-      fx.bursts.push({ pos: g.pos.clone(), color: "#ff1a3c", count: 60, power: 9 });
-      sfx.onyx();
+      fx.bursts.push({ pos: g.pos.clone(), color: "#ff5a1f", count: 60, power: 12 });
+      fx.bursts.push({ pos: g.pos.clone(), color: "#ffd25e", count: 60, power: 6 });
+      sfx.bomb();
       return;
     }
 
-    st.combo += 1;
-    const rush = st.elapsed < st.rushUntil;
-    const mult = multiplierFor(st.combo) * (rush ? 2 : 1);
+    s.combo += 1;
+    const rush = round.elapsed < s.rushUntil;
+    const mult = multiplierFor(s.combo) * (rush ? 2 : 1);
     const pts = def.points * mult;
-    store.addPoints(pts, st.combo);
+    store.addPoints(pts, s.combo);
     store.popup({ x, y, text: `+${pts}`, color: def.color, big: g.type === "star" || mult >= 4 });
     fx.bursts.push({ pos: g.pos.clone(), color: def.color, count: 60, power: g.type === "star" ? 14 : 8 });
 
     if (g.type === "star") {
-      st.rushUntil = st.elapsed + RUSH_SEC;
+      s.rushUntil = round.elapsed + RUSH_SEC;
       store.setRush(true);
       sfx.star();
     } else {
-      sfx.collect(st.combo);
+      sfx.collect(s.combo);
     }
   }
 
@@ -152,13 +136,13 @@ export function GameField() {
     const g = gems.current.find((x) => !x.active);
     if (!g) return;
     const cam = camera as THREE.PerspectiveCamera;
-    const d = cam.position.z + 1; // plane just in front of the camera's focus
+    const d = cam.position.z + 1;
     const halfH = Math.tan((cam.fov * Math.PI) / 360) * d;
     const halfW = halfH * (size.width / size.height);
     g.type = pickGemType(progress, rush);
     g.scale = GEMS[g.type].scale * (size.width < size.height ? 1.1 : 1);
-    // Keep clear of the HUD across the top.
-    g.pos.set((Math.random() * 2 - 1) * halfW * 0.85, -halfH * 0.78 + Math.random() * halfH * 1.38, SPAWN_Z);
+    // Keep clear of the HUD and milestone bar across the top.
+    g.pos.set((Math.random() * 2 - 1) * halfW * 0.85, -halfH * 0.8 + Math.random() * halfH * 1.3, SPAWN_Z);
     g.speed = (13 + progress * 11) * (0.85 + Math.random() * 0.3) * (rush ? 1.2 : 1);
     g.spin.set(Math.random() * 2 - 1, 0.8 + Math.random() * 1.6, Math.random() * 2 - 1);
     g.wobble = Math.random() * Math.PI * 2;
@@ -166,40 +150,28 @@ export function GameField() {
     g.active = true;
   }
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
-    const st = state.current;
+    const s = st.current;
+    const t = state.clock.elapsedTime;
 
-    if (st.running) {
-      st.elapsed += dt;
-      st.time -= dt;
-      const progress = Math.min(1, st.elapsed / GAME.durationSec);
-      const rush = st.elapsed < st.rushUntil;
+    if (round.running) {
+      const progress = Math.min(1, round.elapsed / round.duration);
+      const rush = round.elapsed < s.rushUntil;
       if (!rush && useGame.getState().rushActive) useGame.getState().setRush(false);
       fx.speed = rush ? 60 : 18 + progress * 22;
-
-      st.spawnIn -= dt;
-      if (st.spawnIn <= 0) {
+      s.spawnIn -= dt;
+      if (s.spawnIn <= 0) {
         spawn(progress, rush);
-        if (Math.random() < 0.18 + progress * 0.2) spawn(progress, rush); // occasional pairs
-        st.spawnIn = (0.62 - progress * 0.3) * (rush ? 0.45 : 1) * (0.7 + Math.random() * 0.6);
-      }
-
-      const sec = Math.max(0, Math.ceil(st.time));
-      if (sec !== st.lastSec) {
-        st.lastSec = sec;
-        useGame.getState().setTime(sec);
-        if (sec <= 5 && sec > 0) sfx.tick();
-      }
-      if (st.time <= 0) {
-        st.running = false;
-        sfx.end();
-        useGame.getState().setRush(false);
-        useGame.getState().setPhase("results");
+        if (Math.random() < 0.18 + progress * 0.2) spawn(progress, rush);
+        s.spawnIn = (0.62 - progress * 0.3) * (rush ? 0.45 : 1) * (0.7 + Math.random() * 0.6);
       }
     }
 
-    // Animate gems (also lets in-flight gems finish when the round ends).
+    // Flickering fuse + pulsing warning ring, shared by every bomb.
+    assets.bomb.spark.rotation = t * 8;
+    assets.bomb.halo.opacity = 0.4 + Math.sin(t * 9) * 0.2;
+
     for (let i = 0; i < POOL; i++) {
       const g = gems.current[i];
       const grp = groups.current[i];
@@ -219,19 +191,23 @@ export function GameField() {
         grp.scale.setScalar(g.scale * (1 + k * 0.9) * (1 - k * k));
         grp.rotation.y += dt * 18;
       } else {
-        // Rush in from the distance, then slow down in the "catch zone" so there's time to tap.
         const u = (g.pos.z - SPAWN_Z) / (PASS_Z - SPAWN_Z);
         g.pos.z += g.speed * (2.1 - 1.55 * u) * dt;
         g.wobble += dt * 2;
         grp.scale.setScalar(g.scale);
-        grp.rotation.x += g.spin.x * dt;
-        grp.rotation.y += g.spin.y * dt;
-        grp.rotation.z += g.spin.z * dt;
+        if (g.type === "bomb") {
+          // Bombs stay upright (fuse and skull always visible) and just sway.
+          grp.rotation.set(0, 0, Math.sin(g.wobble * 2) * 0.25);
+        } else {
+          grp.rotation.x += g.spin.x * dt;
+          grp.rotation.y += g.spin.y * dt;
+          grp.rotation.z += g.spin.z * dt;
+        }
         if (g.pos.z > PASS_Z) {
           g.active = false;
           grp.visible = false;
-          if (st.running && PRECIOUS.includes(g.type) && st.combo > 0) {
-            st.combo = 0;
+          if (round.running && PRECIOUS.includes(g.type) && s.combo > 0) {
+            s.combo = 0;
             useGame.getState().breakCombo();
             sfx.miss();
           }
@@ -242,9 +218,6 @@ export function GameField() {
       grp.position.set(g.pos.x + Math.sin(g.wobble) * 0.25, g.pos.y + Math.cos(g.wobble * 0.8) * 0.2, g.pos.z);
       const kids = grp.children;
       for (let k = 0; k < kids.length; k++) kids[k].visible = GEM_ORDER[k] === g.type;
-      if (g.type === "onyx") {
-        (assets.onyx.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.5 + Math.sin(st.elapsed * 10) * 0.35;
-      }
     }
   });
 
@@ -259,7 +232,7 @@ export function GameField() {
           }}
         >
           {GEM_ORDER.map((t) => (
-            <mesh key={t} geometry={assets[t].geometry} material={assets[t].material} visible={false} />
+            <GemModel key={t} type={t} visible={false} />
           ))}
         </group>
       ))}

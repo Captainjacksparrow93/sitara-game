@@ -3,22 +3,36 @@ import { useEffect, useState } from "react";
 import { useGame } from "@/lib/store";
 import { sfx } from "@/lib/audio";
 import { cachedLeaderboard, fetchLeaderboard } from "@/lib/sync";
+import { MODES, MODE_ORDER } from "@/lib/modes";
 import type { LeaderRow } from "@/lib/db";
 import { Brand } from "./Brand";
 import { Leaderboard } from "./Leaderboard";
 
-export function Attract() {
-  const [rows, setRows] = useState<LeaderRow[]>([]);
+const TAGLINES = [
+  "Everyday Elegance, Effortlessly Yours",
+  "A Little Sparkle, A Lot of You",
+  "Made to Shine, Styled to Remember",
+  "Your Everyday Dose of Glamour",
+  "For the Sitara in You",
+];
 
+export function Attract() {
+  const [idx, setIdx] = useState(0);
+  const [boards, setBoards] = useState<Record<string, LeaderRow[]>>({});
+
+  // Load all three boards, refresh every 30s, and rotate which one is shown.
   useEffect(() => {
-    setRows(cachedLeaderboard());
     let alive = true;
-    const load = () => fetchLeaderboard(5).then((r) => alive && setRows(r));
+    setBoards(Object.fromEntries(MODE_ORDER.map((m) => [m, cachedLeaderboard(m)])));
+    const load = () =>
+      MODE_ORDER.forEach((m) => fetchLeaderboard(m, 5).then((r) => alive && setBoards((b) => ({ ...b, [m]: r }))));
     load();
-    const id = setInterval(load, 30_000);
+    const refresh = setInterval(load, 30_000);
+    const rotate = setInterval(() => setIdx((i) => (i + 1) % MODE_ORDER.length), 6000);
     return () => {
       alive = false;
-      clearInterval(id);
+      clearInterval(refresh);
+      clearInterval(rotate);
     };
   }, []);
 
@@ -27,22 +41,44 @@ export function Attract() {
     useGame.getState().setPhase("register");
   };
 
+  const mode = MODE_ORDER[idx];
+  const line = [...TAGLINES, ...TAGLINES];
+
   return (
-    <div className="screen attract" onPointerUp={start}>
+    <div className="screen attract on-dark" onPointerUp={start}>
       <div className="attract-top">
         <Brand />
-        <div className="tagline">
-          <span>Gem Rush</span>
-        </div>
+        <div className="eyebrow light">Play · Score · Unlock your discount</div>
       </div>
 
       <div className="attract-bottom">
-        <p className="lede">Catch the falling treasures. Dodge the cursed onyx. Win something that sparkles.</p>
-        <button className="cta pulse" type="button">
+        <h1 className="headline">
+          Three games. <em>One sparkling reward.</em>
+        </h1>
+        <div className="offer-pill">
+          ✦ Score <b>10,000</b> for <b>10% off</b> · <b>20,000</b> for <b>20% off</b> ✦
+        </div>
+        <button className="cta gold pulse" type="button">
           Tap to Play
         </button>
         <div className="attract-lb">
-          <Leaderboard rows={rows} limit={5} title="Top Sparklers" />
+          <Leaderboard
+            dark
+            rows={boards[mode] ?? []}
+            limit={5}
+            eyebrow="Top Sparklers"
+            title={MODES[mode].title}
+            dots={{ count: MODE_ORDER.length, active: idx }}
+          />
+        </div>
+        <div className="marquee" aria-hidden>
+          <div className="marquee-track">
+            {line.map((t, i) => (
+              <span key={i}>
+                {t} <i>✦</i>
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 

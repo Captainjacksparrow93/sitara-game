@@ -2,9 +2,12 @@
 // Offline-first lead saving. Every play is written to localStorage first, then sent to the API.
 // If the venue Wi-Fi drops, nothing is lost: the queue retries in the background until it succeeds.
 import type { LeaderRow } from "./db";
+import type { GameMode } from "./modes";
 
 export type PlayPayload = {
   id: string;
+  /** Omitted for the registration-only save. */
+  mode?: GameMode;
   name: string;
   phone: string;
   countryCode: string;
@@ -17,10 +20,15 @@ export type PlayPayload = {
   durationSec?: number;
 };
 
-export type ScoreResult = { rank: number; total: number; leaderboard: LeaderRow[] };
+export type ScoreResult = {
+  rank: number;
+  total: number;
+  leaderboard: LeaderRow[];
+  coupon: { code: string; pct: number } | null;
+};
 
 const KEY = "sitara.pendingPlays.v1";
-const LB_KEY = "sitara.leaderboard.v1";
+const LB_KEY = "sitara.leaderboard.v2.";
 
 function readQueue(): Record<string, PlayPayload> {
   try {
@@ -72,7 +80,7 @@ export async function savePlay(p: PlayPayload): Promise<ScoreResult | null> {
     delete q2[p.id];
     writeQueue(q2);
   }
-  if (r.data?.leaderboard) cacheLeaderboard(r.data.leaderboard);
+  if (r.data?.leaderboard && p.mode) cacheLeaderboard(p.mode, r.data.leaderboard);
   return r.data ?? null;
 }
 
@@ -105,27 +113,27 @@ export function startBackgroundSync() {
   };
 }
 
-export function cacheLeaderboard(rows: LeaderRow[]) {
+export function cacheLeaderboard(mode: GameMode, rows: LeaderRow[]) {
   try {
-    localStorage.setItem(LB_KEY, JSON.stringify(rows));
+    localStorage.setItem(LB_KEY + mode, JSON.stringify(rows));
   } catch {}
 }
-export function cachedLeaderboard(): LeaderRow[] {
+export function cachedLeaderboard(mode: GameMode): LeaderRow[] {
   try {
-    return JSON.parse(localStorage.getItem(LB_KEY) || "[]");
+    return JSON.parse(localStorage.getItem(LB_KEY + mode) || "[]");
   } catch {
     return [];
   }
 }
 
-export async function fetchLeaderboard(limit = 10): Promise<LeaderRow[]> {
+export async function fetchLeaderboard(mode: GameMode, limit = 10): Promise<LeaderRow[]> {
   try {
-    const res = await fetch(`/api/leaderboard?limit=${limit}`, { cache: "no-store" });
+    const res = await fetch(`/api/leaderboard?mode=${mode}&limit=${limit}`, { cache: "no-store" });
     const json = await res.json();
     if (json.ok) {
-      cacheLeaderboard(json.leaderboard);
+      cacheLeaderboard(mode, json.leaderboard);
       return json.leaderboard;
     }
   } catch {}
-  return cachedLeaderboard();
+  return cachedLeaderboard(mode);
 }

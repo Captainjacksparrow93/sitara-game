@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import type { GemType } from "@/lib/gems";
+import { dotTexture, skullTexture } from "./textures";
 
-export type GemAssets = Record<GemType, { geometry: THREE.BufferGeometry; material: THREE.Material }> & {
+type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
+type SimpleGem = Exclude<GemType, "ring" | "bomb">;
+
+export type GemAssets = Record<SimpleGem, Part> & {
+  ring: { band: Part; stone: Part };
+  bomb: { body: Part; cap: Part; fuse: Part; spark: THREE.SpriteMaterial; halo: THREE.SpriteMaterial; skull: THREE.SpriteMaterial; warn: Part };
   hitRadius: Record<GemType, number>;
 };
 
@@ -184,18 +190,51 @@ export function getGemAssets(): GemAssets {
     }),
   };
 
-  const onyxGeo = new THREE.DodecahedronGeometry(0.85, 0);
-  const onyx = {
-    geometry: onyxGeo,
-    material: new THREE.MeshPhysicalMaterial({
-      color: "#0d070c",
-      metalness: 0.85,
-      roughness: 0.25,
-      envMapIntensity: 1.2,
-      emissive: new THREE.Color("#ff0030"),
-      emissiveIntensity: 0.7,
-      ...facet,
-    }),
+  const gold = new THREE.MeshPhysicalMaterial({
+    color: "#f2c75c",
+    metalness: 1,
+    roughness: 0.14,
+    envMapIntensity: 2.6,
+    clearcoat: 1,
+    emissive: new THREE.Color("#b8801c"),
+    emissiveIntensity: 0.35,
+  });
+  const ringStoneGeo = brilliant(10);
+  ringStoneGeo.scale(0.34, 0.34, 0.34);
+  ringStoneGeo.translate(0, 0.86, 0);
+  const ring = {
+    band: { geometry: new THREE.TorusGeometry(0.62, 0.11, 18, 48), material: gold },
+    stone: { geometry: ringStoneGeo, material: diamond.material },
+  };
+
+  // The bomb is deliberately nothing like a jewel: matte black, a lit fuse, a red warning
+  // halo and a skull, so players can spot it instantly.
+  const fuseCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.78, 0),
+    new THREE.Vector3(0.08, 1.0, 0),
+    new THREE.Vector3(0.28, 1.12, 0),
+    new THREE.Vector3(0.42, 1.08, 0),
+  ]);
+  const bomb = {
+    body: {
+      geometry: new THREE.SphereGeometry(0.78, 32, 24),
+      material: new THREE.MeshStandardMaterial({ color: "#141016", metalness: 0.2, roughness: 0.55, envMapIntensity: 0.6 }),
+    },
+    cap: {
+      geometry: new THREE.CylinderGeometry(0.2, 0.24, 0.2, 16).translate(0, 0.78, 0),
+      material: new THREE.MeshStandardMaterial({ color: "#5a5560", metalness: 0.8, roughness: 0.35 }),
+    },
+    fuse: {
+      geometry: new THREE.TubeGeometry(fuseCurve, 16, 0.045, 6),
+      material: new THREE.MeshStandardMaterial({ color: "#c8a27a", roughness: 0.9 }),
+    },
+    warn: {
+      geometry: new THREE.TorusGeometry(1.08, 0.05, 8, 48),
+      material: new THREE.MeshBasicMaterial({ color: new THREE.Color("#ff2a2a").multiplyScalar(2.2), toneMapped: false }),
+    },
+    spark: new THREE.SpriteMaterial({ map: dotTexture(), color: new THREE.Color("#ffb347").multiplyScalar(3), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    halo: new THREE.SpriteMaterial({ map: dotTexture(), color: "#ff1e1e", opacity: 0.55, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    skull: new THREE.SpriteMaterial({ map: skullTexture(), transparent: true, depthWrite: false }),
   };
 
   cache = {
@@ -205,8 +244,9 @@ export function getGemAssets(): GemAssets {
     emerald,
     pearl,
     star,
-    onyx,
-    hitRadius: { diamond: 1, sapphire: 1, ruby: 0.95, emerald: 0.95, pearl: 0.8, star: 1.1, onyx: 0.9 },
+    ring,
+    bomb,
+    hitRadius: { diamond: 1, ring: 0.85, sapphire: 1, ruby: 0.95, emerald: 0.95, pearl: 0.8, star: 1.1, bomb: 0.9 },
   };
   return cache;
 }

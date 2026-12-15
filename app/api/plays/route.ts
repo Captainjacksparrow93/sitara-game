@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { ensureSchema, sql, topScores } from "@/lib/db";
+import { couponCode, discountFor } from "@/lib/config";
 import { parsePlay } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Idempotent upsert of one play (registration + optional final score).
- * The kiosk may call this several times for the same id (e.g. when replaying its offline queue).
+ * Idempotent save of a lead and/or one game session.
+ *   - registration: no mode, no score  -> upsert the player only
+ *   - game chosen:  mode, no score     -> open a game session
+ *   - game over:    mode + score       -> complete the session, issue a coupon if a milestone was reached
+ * The kiosk may resend the same session (offline queue), so every write is an upsert.
  */
 export async function POST(req: Request) {
   let body: unknown;
@@ -18,35 +22,61 @@ export async function POST(req: Request) {
   const parsed = parsePlay(body);
   if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
   const p = parsed.value;
+  const finished = p.score !== null;
+  // The discount is always decided on the server from the score, never trusted from the client.
+  const pct = finished ? discountFor(p.score!) : 0;
 
   try {
     await ensureSchema();
     const q = sql();
-    await q`
-      INSERT INTO plays (id, name, phone, email, marketing_consent, score, gems, best_combo, duration_sec, created_at, completed_at)
-      VALUES (${p.id}, ${p.name}, ${p.phoneE164}, ${p.email}, ${p.consent}, ${p.score}, ${p.gems}, ${p.bestCombo},
-              ${p.durationSec}, ${p.startedAt}, ${p.score === null ? null : new Date().toISOString()})
-      ON CONFLICT (id) DO UPDATE SET
+
+    const [player] = await q`
+      INSERT INTO players (phone, name, email, marketing_consent)
+      VALUES (${p.phoneE164}, ${p.name}, ${p.email}, ${p.consent})
+      ON CONFLICT (phone) DO UPDATE SET
         name              = EXCLUDED.name,
-        email             = COALESCE(EXCLUDED.email, plays.email),
-        marketing_consent = EXCLUDED.marketing_consent OR plays.marketing_consent,
-        score             = COALESCE(plays.score, EXCLUDED.score),
-        gems              = COALESCE(plays.gems, EXCLUDED.gems),
-        best_combo        = COALESCE(plays.best_combo, EXCLUDED.best_combo),
-        duration_sec      = COALESCE(plays.duration_sec, EXCLUDED.duration_sec),
-        completed_at      = COALESCE(plays.completed_at, EXCLUDED.completed_at)`;
+        email             = COALESCE(EXCLUDED.email, players.email),
+        marketing_consent = players.marketing_consent OR EXCLUDED.marketing_consent,
+        updated_at        = now()
+      RETURNING id`;
 
-    if (p.score === null) return NextResponse.json({ ok: true });
+    if (!p.mode) return NextResponse.json({ ok: true });
 
-    const [rankRow] = await q`
+    await q`
+      INSERT INTO game_sessions (id, player_id, mode, score, treasures, best_combo, duration_sec, discount_pct, started_at, completed_at)
+      VALUES (${p.id}, ${player.id}, ${p.mode}, ${p.score}, ${p.gems}, ${p.bestCombo}, ${p.durationSec}, ${pct},
+              ${p.startedAt}, ${finished ? new Date().toISOString() : null})
+      ON CONFLICT (id) DO UPDATE SET
+        score        = COALESCE(game_sessions.score, EXCLUDED.score),
+        treasures    = COALESCE(game_sessions.treasures, EXCLUDED.treasures),
+        best_combo   = COALESCE(game_sessions.best_combo, EXCLUDED.best_combo),
+        duration_sec = COALESCE(game_sessions.duration_sec, EXCLUDED.duration_sec),
+        discount_pct = GREATEST(game_sessions.discount_pct, EXCLUDED.discount_pct),
+        completed_at = COALESCE(game_sessions.completed_at, EXCLUDED.completed_at)`;
+
+    if (!finished) return NextResponse.json({ ok: true });
+
+    let coupon: { code: string; pct: number } | null = null;
+    if (pct > 0) {
+      const code = couponCode(p.id, pct);
+      await q`
+        INSERT INTO coupons (code, player_id, session_id, discount_pct)
+        VALUES (${code}, ${player.id}, ${p.id}, ${pct})
+        ON CONFLICT (session_id) DO NOTHING`;
+      const [c] = await q`SELECT code, discount_pct FROM coupons WHERE session_id = ${p.id}`;
+      if (c) coupon = { code: c.code, pct: c.discount_pct };
+    }
+
+    const [rank] = await q`
       SELECT
         (SELECT count(*)::int FROM (
-           SELECT max(score) AS s FROM plays
-           WHERE score IS NOT NULL AND phone <> ${p.phoneE164}
-           GROUP BY phone) o WHERE o.s > ${p.score}) + 1 AS rank,
-        (SELECT count(DISTINCT phone)::int FROM plays WHERE score IS NOT NULL) AS total`;
-    const leaderboard = await topScores(10);
-    return NextResponse.json({ ok: true, rank: rankRow.rank, total: rankRow.total, leaderboard });
+           SELECT max(score) AS s FROM game_sessions
+           WHERE mode = ${p.mode} AND score IS NOT NULL AND player_id <> ${player.id}
+           GROUP BY player_id) o
+         WHERE o.s > ${p.score}) + 1 AS rank,
+        (SELECT count(DISTINCT player_id)::int FROM game_sessions WHERE mode = ${p.mode} AND score IS NOT NULL) AS total`;
+    const leaderboard = await topScores(p.mode, 10);
+    return NextResponse.json({ ok: true, rank: rank.rank, total: rank.total, leaderboard, coupon });
   } catch (e) {
     console.error("plays POST failed", e);
     return NextResponse.json({ ok: false, error: "Database unavailable" }, { status: 503 });

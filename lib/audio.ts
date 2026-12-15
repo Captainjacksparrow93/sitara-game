@@ -51,9 +51,24 @@ export const sfx = {
       tone(523.25 * Math.pow(2, s / 12), 0.4, { type: "triangle", gain: 0.12, delay: i * 0.05 }),
     );
   },
-  onyx() {
-    tone(160, 0.45, { type: "sawtooth", gain: 0.18, slide: 0.4 });
-    tone(90, 0.5, { type: "square", gain: 0.08, slide: 0.5 });
+  bomb() {
+    tone(160, 0.5, { type: "sawtooth", gain: 0.2, slide: 0.3 });
+    tone(70, 0.6, { type: "square", gain: 0.12, slide: 0.5 });
+    tone(40, 0.7, { type: "sine", gain: 0.25, slide: 0.6 });
+  },
+  milestone() {
+    [0, 4, 7, 12, 16, 19, 24, 28].forEach((s, i) =>
+      tone(587.33 * Math.pow(2, s / 12), 0.5, { type: "triangle", gain: 0.13, delay: i * 0.06 }),
+    );
+  },
+  thud() {
+    tone(120, 0.18, { type: "sine", gain: 0.15, slide: 0.6 });
+  },
+  whoosh() {
+    tone(500, 0.25, { type: "triangle", gain: 0.05, slide: 2.2 });
+  },
+  swap() {
+    tone(740, 0.08, { type: "sine", gain: 0.08 });
   },
   miss() {
     tone(300, 0.12, { type: "sine", gain: 0.04, slide: 0.7 });

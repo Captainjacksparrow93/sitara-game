@@ -1,23 +1,30 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { GAME, rewardFor } from "@/lib/config";
+import { GAME, MILESTONES, couponCode, discountFor, durationFor } from "@/lib/config";
 import { useGame } from "@/lib/store";
 import { cachedLeaderboard, savePlay, type ScoreResult } from "@/lib/sync";
 import { displayName } from "@/lib/validate";
+import { MODES } from "@/lib/modes";
+import { startMode } from "@/lib/flow";
 import { sfx } from "@/lib/audio";
 import { Brand } from "./Brand";
 import { Leaderboard } from "./Leaderboard";
 
+const STAT_LABEL = { catch: "treasures", toss: "ringers", match: "matches" } as const;
+
 export function Results() {
-  const { score, gems, bestCombo, player, playId, startedAt } = useGame.getState();
+  const { score, gems, bestCombo, player, playId, startedAt, mode } = useGame.getState();
   const [shown, setShown] = useState(0);
   const [result, setResult] = useState<ScoreResult | null>(null);
   const [offline, setOffline] = useState(false);
   const [left, setLeft] = useState(GAME.resultsResetSec);
   const sent = useRef(false);
-  const reward = rewardFor(score);
 
-  // Count-up animation.
+  const pct = discountFor(score);
+  // The server issues the coupon; offline, the same code is derived locally from the session id.
+  const coupon = result?.coupon ?? (pct > 0 && playId ? { code: couponCode(playId, pct), pct } : null);
+  const next = MILESTONES.find((m) => score < m.score);
+
   useEffect(() => {
     const t0 = performance.now();
     let raf = 0;
@@ -27,15 +34,17 @@ export function Results() {
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
+    if (pct > 0) setTimeout(() => sfx.milestone(), 1500);
     return () => cancelAnimationFrame(raf);
-  }, [score]);
+  }, [score, pct]);
 
-  // Save the score (queued offline if needed) and fetch rank + leaderboard.
+  // Save the final score (queued offline if needed) and fetch rank + leaderboard.
   useEffect(() => {
     if (sent.current || !player || !playId) return;
     sent.current = true;
     savePlay({
       id: playId,
+      mode,
       name: player.name,
       phone: player.phone,
       countryCode: GAME.countryCode,
@@ -45,12 +54,12 @@ export function Results() {
       score,
       gems,
       bestCombo,
-      durationSec: GAME.durationSec,
+      durationSec: durationFor(mode),
     }).then((r) => {
       if (r) setResult(r);
       else setOffline(true);
     });
-  }, [player, playId, startedAt, score, gems, bestCombo]);
+  }, [player, playId, startedAt, score, gems, bestCombo, mode]);
 
   // Auto-return to the attract loop.
   useEffect(() => {
@@ -66,66 +75,79 @@ export function Results() {
     if (left <= 0) useGame.getState().reset();
   }, [left]);
 
-  const playAgain = () => {
-    sfx.go();
-    const s = useGame.getState();
-    s.newRound();
-    if (s.player && useGame.getState().playId) {
-      void savePlay({
-        id: useGame.getState().playId!,
-        name: s.player.name,
-        phone: s.player.phone,
-        countryCode: GAME.countryCode,
-        email: s.player.email || null,
-        consent: s.player.consent,
-        startedAt: useGame.getState().startedAt!,
-      });
-    }
-    s.setPhase("howto");
-  };
-
-  const me = player ? { name: displayName(player.name), score } : null;
-  // Offline: show the last known board with this player slotted in.
+  const me = player ? { name: displayName(player.name), score, discount: pct } : null;
   const rows =
     result?.leaderboard ??
-    (me ? [...cachedLeaderboard(), me].sort((a, b) => b.score - a.score) : cachedLeaderboard());
+    (me
+      ? [...cachedLeaderboard(mode).filter((r) => r.name !== me.name || r.score > me.score), me].sort((a, b) => b.score - a.score)
+      : cachedLeaderboard(mode));
 
   return (
-    <div className="screen results">
+    <div className="screen results on-dark">
       <Brand size="sm" />
       <div className="results-grid">
-        <div className="glass card result-card">
-          <div className="muted">Well played, {player?.name.split(" ")[0]}</div>
+        <div className="card result-card">
+          <div className="eyebrow">
+            {MODES[mode].title} · well played, {player?.name.split(" ")[0]}
+          </div>
           <div className="final-score">{shown.toLocaleString()}</div>
           <div className="stats">
             <div>
               <b>{gems}</b>
-              <span>treasures</span>
+              <span>{STAT_LABEL[mode]}</span>
             </div>
             <div>
               <b>{bestCombo}</b>
-              <span>best combo</span>
+              <span>best streak</span>
             </div>
             <div>
               <b>{result ? `#${result.rank}` : "—"}</b>
               <span>{result ? `of ${result.total}` : offline ? "saved offline" : "ranking…"}</span>
             </div>
           </div>
-          <div className="reward">
-            <div className="reward-title">{reward.title}</div>
-            <div className="reward-note">{reward.note}</div>
-          </div>
+
+          {coupon ? (
+            <div className="coupon" data-testid="coupon">
+              <div className="pct">{coupon.pct}% OFF</div>
+              <div className="code">{coupon.code}</div>
+              <div className="applied">✓ Coupon applied to your number</div>
+              <div className="note">Show this code at the Sitara by Vini counter to redeem.</div>
+            </div>
+          ) : (
+            <div className="so-close">
+              So close! You needed <b>{(next!.score - score).toLocaleString()} more points</b> for <b>{next!.pct}% off</b>. Try another round
+              or a different game!
+            </div>
+          )}
+
           <div className="form-actions">
             <button className="ghost" type="button" onClick={() => useGame.getState().reset()}>
               Done
             </button>
-            <button className="cta" type="button" onClick={playAgain}>
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => {
+                sfx.tap();
+                useGame.getState().setPhase("choose");
+              }}
+            >
+              Other games
+            </button>
+            <button
+              className="cta"
+              type="button"
+              onClick={() => {
+                sfx.go();
+                startMode(mode);
+              }}
+            >
               Play Again
             </button>
           </div>
           <div className="auto-reset">Returning to start in {Math.max(0, left)}s</div>
         </div>
-        <Leaderboard rows={rows} highlight={me} />
+        <Leaderboard rows={rows} highlight={me} eyebrow="Leaderboard" title={MODES[mode].title} />
       </div>
     </div>
   );

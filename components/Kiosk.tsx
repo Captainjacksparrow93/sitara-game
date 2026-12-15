@@ -9,6 +9,7 @@ import { startBackgroundSync } from "@/lib/sync";
 import { unlockAudio } from "@/lib/audio";
 import { Attract } from "./ui/Attract";
 import { Register } from "./ui/Register";
+import { Choose } from "./ui/Choose";
 import { HowTo } from "./ui/HowTo";
 import { Countdown } from "./ui/Countdown";
 import { Hud } from "./ui/Hud";
@@ -54,6 +55,7 @@ export default function Kiosk() {
       <div className="overlay">
         {phase === "attract" && <Attract />}
         {phase === "register" && <Register />}
+        {phase === "choose" && <Choose />}
         {phase === "howto" && <HowTo />}
         {phase === "countdown" && <Countdown />}
         {(phase === "playing" || phase === "countdown") && <Hud />}
@@ -66,7 +68,7 @@ export default function Kiosk() {
 /** Walk-away protection: return to the attract loop if nobody touches the screen. */
 function useIdleReset(phase: string) {
   useEffect(() => {
-    if (phase !== "register" && phase !== "howto") return;
+    if (phase !== "register" && phase !== "choose" && phase !== "howto") return;
     let t = window.setTimeout(fire, GAME.idleResetSec * 1000);
     function fire() {
       useGame.getState().reset();

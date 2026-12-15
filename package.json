@@ -1,14 +1,13 @@
 {
-  "name": "sitara-gem-rush",
+  "name": "sitara-by-vini-games",
   "version": "1.0.0",
   "private": true,
-  "description": "Sitara by Winnie - 3D touch-screen lead capture game for events",
+  "description": "Sitara by Vini - 3D touch-screen games with lead capture for events",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "tsc --noEmit",
-    "db:init": "node scripts/init-db.mjs"
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

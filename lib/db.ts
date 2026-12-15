@@ -1,5 +1,6 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { displayName } from "./validate";
+import type { GameMode } from "./modes";
 
 let _sql: NeonQueryFunction<false, false> | null = null;
 let schemaReady: Promise<void> | null = null;
@@ -13,26 +14,49 @@ export function sql() {
   return _sql;
 }
 
-/** Creates the table on first use so a fresh Neon database works with zero manual steps. */
+/**
+ * Three tables, created automatically on first use:
+ *   players        – one row per person (unique mobile number)
+ *   game_sessions  – one row per game played, linked to a player
+ *   coupons        – discount codes earned by reaching a milestone, linked to the session
+ */
 export function ensureSchema() {
   if (!schemaReady) {
     const q = sql();
     schemaReady = (async () => {
-      await q`CREATE TABLE IF NOT EXISTS plays (
-        id                uuid PRIMARY KEY,
+      await q`CREATE TABLE IF NOT EXISTS players (
+        id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        phone             text NOT NULL UNIQUE,
         name              text NOT NULL,
-        phone             text NOT NULL,
         email             text,
         marketing_consent boolean NOT NULL DEFAULT false,
-        score             integer,
-        gems              integer,
-        best_combo        integer,
-        duration_sec      integer,
         created_at        timestamptz NOT NULL DEFAULT now(),
-        completed_at      timestamptz
+        updated_at        timestamptz NOT NULL DEFAULT now()
       )`;
-      await q`CREATE INDEX IF NOT EXISTS plays_phone_idx ON plays (phone)`;
-      await q`CREATE INDEX IF NOT EXISTS plays_score_idx ON plays (score DESC) WHERE score IS NOT NULL`;
+      await q`CREATE TABLE IF NOT EXISTS game_sessions (
+        id            uuid PRIMARY KEY,
+        player_id     uuid NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        mode          text NOT NULL CHECK (mode IN ('catch', 'toss', 'match')),
+        score         integer,
+        treasures     integer,
+        best_combo    integer,
+        duration_sec  integer,
+        discount_pct  integer NOT NULL DEFAULT 0,
+        started_at    timestamptz NOT NULL DEFAULT now(),
+        completed_at  timestamptz
+      )`;
+      await q`CREATE INDEX IF NOT EXISTS game_sessions_player_idx ON game_sessions (player_id)`;
+      await q`CREATE INDEX IF NOT EXISTS game_sessions_board_idx ON game_sessions (mode, score DESC) WHERE score IS NOT NULL`;
+      await q`CREATE TABLE IF NOT EXISTS coupons (
+        id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        code          text NOT NULL UNIQUE,
+        player_id     uuid NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        session_id    uuid NOT NULL UNIQUE REFERENCES game_sessions(id) ON DELETE CASCADE,
+        discount_pct  integer NOT NULL CHECK (discount_pct > 0),
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        redeemed_at   timestamptz
+      )`;
+      await q`CREATE INDEX IF NOT EXISTS coupons_player_idx ON coupons (player_id)`;
     })().catch((e) => {
       schemaReady = null;
       throw e;
@@ -41,18 +65,22 @@ export function ensureSchema() {
   return schemaReady;
 }
 
-export type LeaderRow = { name: string; score: number };
+export type LeaderRow = { name: string; score: number; discount: number };
 
-export async function topScores(limit = 10): Promise<LeaderRow[]> {
+/** Best score per player for one game mode, with the discount that score unlocked. */
+export async function topScores(mode: GameMode, limit = 10): Promise<LeaderRow[]> {
   await ensureSchema();
-  const rows = await sql()`
-    SELECT name, score FROM (
-      SELECT DISTINCT ON (phone) name, score, created_at
-      FROM plays WHERE score IS NOT NULL
-      ORDER BY phone, score DESC, created_at ASC
-    ) best
-    ORDER BY score DESC, created_at ASC
-    LIMIT ${limit}`;
+  const rows = (await sql()`
+    SELECT p.name, b.score, b.discount_pct
+    FROM (
+      SELECT DISTINCT ON (player_id) player_id, score, discount_pct, completed_at
+      FROM game_sessions
+      WHERE mode = ${mode} AND score IS NOT NULL
+      ORDER BY player_id, score DESC, completed_at ASC
+    ) b
+    JOIN players p ON p.id = b.player_id
+    ORDER BY b.score DESC, b.completed_at ASC
+    LIMIT ${limit}`) as { name: string; score: number; discount_pct: number }[];
   // Only first name + initial ever leaves the server.
-  return (rows as LeaderRow[]).map((r) => ({ name: displayName(r.name), score: r.score }));
+  return rows.map((r) => ({ name: displayName(r.name), score: r.score, discount: r.discount_pct }));
 }

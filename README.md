@@ -1,77 +1,108 @@
-# Sitara by Winnie · Gem Rush
+# Sitara by Vini · Play & Win
 
-A 3D, touch-screen game for event booths that captures visitor leads (name + mobile required, email optional)
-and stores them in **Neon Postgres**. Built with Next.js + three.js (React Three Fiber) and deploys to **Vercel**.
+A 3D touch-screen kiosk for the **Sitara by Vini** event booth. Visitors register (name + mobile required, email
+optional), pick one of **three games**, and unlock a **discount coupon** if they score high enough.
+Built with Next.js + three.js (React Three Fiber), stores everything in **Neon Postgres**, deploys to **Vercel**.
 
-| Start screen | Gameplay | Results |
+The look follows [sitarabyvini.com](https://sitarabyvini.com): plum and lilac with gold, Playfair Display + Montserrat,
+the ✦ sparkle motif, the brand logo and the brand taglines.
+
+## The games
+
+| Game | Input | Round | How to score |
+| --- | --- | --- | --- |
+| **Sparkle Catch** | Tap | 45 s | Tap jewels flying toward you. The **Sitara Star** starts a double-points rush. **Bombs** (black, red warning ring, white skull, lit fuse) cost 3 s and your combo. |
+| **Royal Ring Toss** | Swipe up | 45 s | Throw gold rings onto velvet stands: 300 / 500 / 800 points by distance, ×1.5 for a perfect, ×2 on the glowing golden stand. |
+| **Jewel Match** | Swipe / tap-tap | 60 s | Classic match-3 on a 7×7 board. Cascades multiply points; matches of 4 or 5 add time. |
+
+### Milestones and coupons (every game)
+
+A milestone bar under the timer fills as you score:
+
+- **10,000 points → 10% off**
+- **20,000 points → 20% off**
+
+Crossing a milestone plays a celebration. On the results screen the player gets a coupon code such as
+`SITARA10-1A2B3C4D`, saved against their mobile number. The leaderboard (one per game) shows a **10% OFF** /
+**20% OFF** badge next to everyone who earned one. Thresholds live in `lib/config.ts` (`MILESTONES`).
+
+The discount is always computed on the server from the score. If the kiosk is offline, the same code is derived
+locally from the session id and saved to Neon once the connection is back.
+
+## Flow
+
+Attract loop (logo, offer, rotating leaderboards for all three games) → Register → **Choose a game** → How to
+play → 3-2-1 → Play → Results (score, rank, coupon, leaderboard) → Play again, Other games, or Done.
+
+## Data (Neon)
+
+Tables are created automatically on first request (see also `db/schema.sql`):
+
+| Table | One row per | Key columns |
 | --- | --- | --- |
-| ![Attract](docs/screenshots/attract.png) | ![Gameplay](docs/screenshots/gameplay.png) | ![Results](docs/screenshots/results.png) |
+| `players` | mobile number | name, phone (unique, E.164), email, marketing_consent, created_at |
+| `game_sessions` | game played | player_id → players, mode (catch/toss/match), score, treasures, best_combo, discount_pct, started_at, completed_at |
+| `coupons` | milestone reached | code (unique), player_id, session_id (unique), discount_pct, created_at, **redeemed_at** |
 
-## The experience
+The lead is saved the moment the form is submitted, even if the visitor walks away before playing.
 
-1. **Attract loop** – a rotating brilliant-cut diamond with orbiting gems, star-dust tunnel and live "Top Sparklers" board. Tap anywhere to start.
-2. **Register** – name, mobile (`+91` by default), optional email, and an opt-in for marketing. Big built-in on-screen keyboard for touch panels.
-3. **How to play** – gem values, the **Sitara Star** (starts a 6-second *Sitara Rush* with double points) and the **Cursed Onyx** (−3 seconds).
-4. **Play (45 s)** – 3D gems fly toward the player out of a star tunnel; tap to shatter them into sparkles. Combos build up to ×5, the pace ramps up, onyx gets more common.
-5. **Results** – animated score, rank among all players, a reward tier your staff can honour (*Pearl → Emerald → Ruby → Diamond*), leaderboard with the player highlighted, fireworks. Returns to the attract loop automatically.
+## Staff dashboard: `/admin`
 
-All sound is synthesised in the browser and fonts are self-hosted, so nothing is downloaded from third-party CDNs at the venue.
+Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. You get:
 
-## Built for a real booth
+- totals: players, games played, marketing opt-ins, coupons won, coupons redeemed
+- **Players**, **Game sessions** and **Coupons** tabs with search
+- **Download CSV** for each tab
+- **Mark redeemed** on a coupon when a customer uses it at the counter
 
-- **Offline-safe leads.** Every registration is written to the kiosk's local storage first, then synced. If the venue Wi-Fi drops, players keep playing and the queue retries every 20 s until every lead reaches Neon. Re-sending is idempotent (each play has a UUID), so no duplicates.
-- **Walk-away reset.** Unfinished forms reset after 75 s of no touches; results reset after 35 s.
-- **Kiosk hardening.** No long-press menus, pinch-zoom or text selection; a faint ⛶ button (top-right of the start screen) toggles full screen.
-- **Privacy.** Public leaderboards show only first name + last initial (e.g. *Priya S.*). Phone numbers and emails never leave the server except through the protected admin export.
-- **Portrait or landscape.** Layout adapts to either orientation of the touch panel.
-- **Lower-powered PCs.** Add `?lite` to the URL to drop bloom and render at 1× resolution.
+The session is an httpOnly signed cookie that lasts 12 hours.
 
 ## Deploy (Vercel + Neon)
 
-1. Push this repo to GitHub and **Import** it in Vercel (framework: Next.js – defaults are fine).
-2. In the Vercel project → **Storage** → add **Neon** (or create a project at neon.tech and copy its connection string).
-   This sets `DATABASE_URL`.
-3. Add environment variable **`ADMIN_KEY`** – a long random secret for the staff page.
-4. Deploy. The `plays` table is created automatically on the first request (or run `db/schema.sql` in the Neon SQL editor, which also adds a handy `leads` view).
+1. In Vercel: **Add New → Project → Import** `sitara-game` from GitHub (framework Next.js, defaults are fine).
+2. **Settings → Environment Variables**:
+   - `DATABASE_URL`: Neon pooled connection string (Neon console → project `sitara-game` → Connect)
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`: staff login for `/admin`
+3. Recommended: **Settings → Functions → Region** = Singapore (`sin1`), the same region as the Neon database.
+4. Deploy, then open the site once to create the tables.
 
 Optional settings (redeploy after changing):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_GAME_SECONDS` | `45` | Round length (20–180) |
+| `NEXT_PUBLIC_GAME_SECONDS` | per game | Force one round length for all games (20–180) |
 | `NEXT_PUBLIC_COUNTRY_CODE` | `+91` | Phone prefix; `+91` enforces 10-digit Indian mobiles |
 | `NEXT_PUBLIC_ONSCREEN_KEYBOARD` | `true` | Set `false` if the panel has its own OS keyboard |
 
-Reward tiers and their messages live in `lib/config.ts`.
+## Built for a real booth
 
-## Getting the leads
-
-- Open **`/admin`** on any device, enter `ADMIN_KEY` → see every lead (one row per mobile number, with plays, best score, opt-in) and **Download CSV**.
-- Or query Neon directly: `SELECT * FROM leads;` (after running `db/schema.sql`) or `SELECT * FROM plays;`.
+- **Offline-safe.** Leads and scores are queued in local storage first and retried every 20 s; every write is an idempotent upsert, so there are no duplicates.
+- **Walk-away reset.** Form, game menu and how-to reset after 75 s idle; results after 35 s.
+- **Kiosk hardening.** No long-press menus or pinch-zoom; a faint ⛶ button (top-right of the start screen) toggles full screen.
+- **Privacy.** Public leaderboards show only first name + last initial. Phone and email are visible only in `/admin`.
+- **Portrait or landscape**, and `?lite` in the URL for lower-powered PCs (no bloom, 1× resolution).
 
 ## Running the kiosk
 
-- Use Chrome/Edge. For a locked-down full screen: `chrome --kiosk --app=https://your-app.vercel.app`
-  (Windows touch panels: also disable edge-swipe gestures and set the display to never sleep).
+- Chrome/Edge in kiosk mode: `chrome --kiosk --app=https://your-app.vercel.app`. On Windows, disable edge-swipe gestures and screen sleep.
 - Tap once on the start screen so the browser allows sound.
-- Load the page while online. After that it keeps working through short network drops; avoid refreshing while offline.
 
 ## Local development
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in DATABASE_URL and ADMIN_KEY
+cp .env.example .env.local   # fill in DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD
 npm run dev
 ```
 
-Without a database the game still runs; leads just wait in the local queue.
+On Windows PowerShell use `npm.cmd install` / `npm.cmd run dev` if scripts are blocked.
 
 ## Project layout
 
 ```
-app/                 Next.js pages + API routes (/api/plays, /api/leaderboard, /api/admin/leads)
-components/three/    3D scene: gems, star tunnel, particle bursts, gameplay
-components/ui/       Screens: attract, register + on-screen keyboard, how-to, HUD, results
-lib/                 Config, validation, Neon access, offline sync queue, audio synth
-db/schema.sql        Database schema + leads view
+app/                 Pages + API routes (/api/plays, /api/leaderboard, /api/admin/*)
+components/three/    3D scene: CatchGame, TossGame, MatchGame, gem models, backdrop, particles
+components/ui/       Screens: attract, register + keyboard, choose, how-to, HUD + milestone bar, results
+lib/                 Config + milestones, modes, validation, Neon access, admin auth, offline queue, audio
+db/schema.sql        Database schema
 ```

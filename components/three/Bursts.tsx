@@ -3,7 +3,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { fx } from "@/lib/fx";
-import { dotTexture } from "./dotTexture";
+import { dotTexture } from "./textures";
 
 const POOL = 10;
 const PER = 60;

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { GAME } from "@/lib/config";
 import { useGame } from "@/lib/store";
 import { sfx } from "@/lib/audio";
-import { savePlay } from "@/lib/sync";
+import { saveLead } from "@/lib/flow";
 import { cleanName, validateEmail, validateName, validatePhone } from "@/lib/validate";
 import { Brand } from "./Brand";
 import { OnScreenKeyboard, type KbLayout } from "./OnScreenKeyboard";
@@ -58,19 +58,9 @@ export function Register() {
     const player = { name: cleanName(vals.name), phone: vals.phone, email: vals.email.trim().toLowerCase(), consent };
     const store = useGame.getState();
     store.register(player);
-    store.newRound();
-    const { playId, startedAt } = useGame.getState();
-    // Fire-and-forget: the lead is safely queued locally even if the network is down.
-    void savePlay({
-      id: playId!,
-      name: player.name,
-      phone: player.phone,
-      countryCode: GAME.countryCode,
-      email: player.email || null,
-      consent: player.consent,
-      startedAt: startedAt!,
-    });
-    store.setPhase("howto");
+    // Fire-and-forget: the lead is queued locally first, so it's safe even if the network is down.
+    saveLead();
+    store.setPhase("choose");
   };
 
   const field = (f: Field, label: string, opts: { placeholder: string; type?: string; optional?: boolean; prefix?: string }) => {
@@ -112,14 +102,17 @@ export function Register() {
     <div className="screen register">
       <Brand size="sm" />
       <form
-        className="glass card form"
+        className="card form"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <h2>Join the Gem Rush</h2>
-        <p className="muted">Enter your details to play &amp; appear on the leaderboard.</p>
+        <div className="eyebrow">Welcome to Sitara by Vini</div>
+        <h2>
+          Play &amp; <em>win your discount</em>
+        </h2>
+        <p className="muted">Enter your details to play, appear on the leaderboard and receive your coupon.</p>
         {field("name", "Your name", { placeholder: "e.g. Ananya Sharma" })}
         {field("phone", "Mobile number", { placeholder: GAME.countryCode === "+91" ? "98765 43210" : "Phone number", type: "tel", prefix: GAME.countryCode })}
         {field("email", "Email", { placeholder: "you@example.com", type: "email", optional: true })}
@@ -136,7 +129,7 @@ export function Register() {
             Back
           </button>
           <button type="submit" className="cta" disabled={!valid || submitting}>
-            Let&apos;s Play ✦
+            Continue ✦
           </button>
         </div>
       </form>
@@ -144,7 +137,7 @@ export function Register() {
       {GAME.onScreenKeyboard && (
         <OnScreenKeyboard
           layout={LAYOUT[focus]}
-          nextLabel={focus === "email" || (focus === "phone" && valid && !vals.email) ? "Play" : "Next"}
+          nextLabel={focus === "email" || (focus === "phone" && valid && !vals.email) ? "Go" : "Next"}
           onKey={(k) => set(focus, vals[focus] + (focus === "name" ? k.toLowerCase() : k))}
           onBackspace={() => set(focus, vals[focus].slice(0, -1))}
           onNext={() => (focus === "phone" && valid && !vals.email ? submit() : goNext())}

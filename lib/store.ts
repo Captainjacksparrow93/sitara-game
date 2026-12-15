@@ -1,8 +1,8 @@
 "use client";
 import { create } from "zustand";
-import { GAME } from "./config";
+import type { GameMode } from "./modes";
 
-export type Phase = "attract" | "register" | "howto" | "countdown" | "playing" | "results";
+export type Phase = "attract" | "register" | "choose" | "howto" | "countdown" | "playing" | "results";
 
 export type Player = { name: string; phone: string; email: string; consent: boolean };
 
@@ -10,6 +10,7 @@ export type Popup = { id: number; x: number; y: number; text: string; color: str
 
 type GameState = {
   phase: Phase;
+  mode: GameMode;
   player: Player | null;
   playId: string | null;
   startedAt: string | null;
@@ -18,19 +19,22 @@ type GameState = {
   combo: number;
   bestCombo: number;
   gems: number;
-  timeLeft: number; // whole seconds, for the HUD
+  timeLeft: number;
   rushActive: boolean;
-  flash: number; // increments to trigger a red flash
+  banner: string | null;
+  flash: number;
   popups: Popup[];
 
   setPhase: (p: Phase) => void;
+  setMode: (m: GameMode) => void;
   register: (p: Player) => void;
   newRound: () => void;
   addPoints: (pts: number, combo: number) => void;
   breakCombo: () => void;
-  hitOnyx: () => void;
+  hitBad: () => void;
   setTime: (t: number) => void;
   setRush: (r: boolean) => void;
+  setBanner: (b: string | null) => void;
   popup: (p: Omit<Popup, "id">) => void;
   removePopup: (id: number) => void;
   reset: () => void;
@@ -51,13 +55,15 @@ const roundDefaults = {
   combo: 0,
   bestCombo: 0,
   gems: 0,
-  timeLeft: GAME.durationSec,
+  timeLeft: 0,
   rushActive: false,
+  banner: null as string | null,
   popups: [] as Popup[],
 };
 
 export const useGame = create<GameState>((set) => ({
   phase: "attract",
+  mode: "catch",
   player: null,
   playId: null,
   startedAt: null,
@@ -65,14 +71,16 @@ export const useGame = create<GameState>((set) => ({
   ...roundDefaults,
 
   setPhase: (phase) => set({ phase }),
+  setMode: (mode) => set({ mode }),
   register: (player) => set({ player }),
   newRound: () => set({ ...roundDefaults, playId: uuid(), startedAt: new Date().toISOString() }),
   addPoints: (pts, combo) =>
     set((s) => ({ score: s.score + pts, combo, bestCombo: Math.max(s.bestCombo, combo), gems: s.gems + 1 })),
   breakCombo: () => set({ combo: 0 }),
-  hitOnyx: () => set((s) => ({ combo: 0, flash: s.flash + 1 })),
+  hitBad: () => set((s) => ({ combo: 0, flash: s.flash + 1 })),
   setTime: (timeLeft) => set({ timeLeft }),
   setRush: (rushActive) => set({ rushActive }),
+  setBanner: (banner) => set({ banner }),
   popup: (p) => set((s) => ({ popups: [...s.popups.slice(-14), { ...p, id: ++popupId }] })),
   removePopup: (id) => set((s) => ({ popups: s.popups.filter((p) => p.id !== id) })),
   reset: () => set({ phase: "attract", player: null, playId: null, startedAt: null, ...roundDefaults }),
