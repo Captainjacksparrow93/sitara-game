@@ -248,5 +248,34 @@ export function getGemAssets(): GemAssets {
     bomb,
     hitRadius: { diamond: 1, ring: 0.85, sapphire: 1, ruby: 0.95, emerald: 0.95, pearl: 0.8, star: 1.1, bomb: 0.9 },
   };
+  applyDetail(cache);
   return cache;
+}
+
+/**
+ * Iridescence and clearcoat are extra shader passes per pixel on every gem.
+ * Weaker devices get the same gems without them (colour, metal and environment reflections stay).
+ */
+let richDetail = true;
+export function setGemDetail(rich: boolean) {
+  richDetail = rich;
+  if (cache) applyDetail(cache);
+}
+function applyDetail(a: GemAssets) {
+  const seen = new Set<THREE.Material>();
+  const visit = (v: unknown) => {
+    if (!v || typeof v !== "object") return;
+    if (v instanceof THREE.Material) {
+      if (seen.has(v) || !(v instanceof THREE.MeshPhysicalMaterial)) return;
+      seen.add(v);
+      const m = v as THREE.MeshPhysicalMaterial;
+      m.userData.full ??= { iridescence: m.iridescence, clearcoat: m.clearcoat };
+      m.iridescence = richDetail ? m.userData.full.iridescence : 0;
+      m.clearcoat = richDetail ? m.userData.full.clearcoat : 0;
+      return;
+    }
+    if (v instanceof THREE.BufferGeometry) return;
+    Object.values(v).forEach(visit);
+  };
+  visit(a);
 }
