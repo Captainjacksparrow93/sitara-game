@@ -9,6 +9,7 @@ import { fx } from "@/lib/fx";
 import { round } from "@/lib/round";
 import { durationFor } from "@/lib/config";
 import { sfx } from "@/lib/audio";
+import { TIER_SETTINGS, type Tier } from "@/lib/quality";
 import { CatchGame } from "./CatchGame";
 import { TossGame } from "./TossGame";
 import { MatchGame } from "./MatchGame";
@@ -16,7 +17,8 @@ import { HeroGems } from "./HeroGems";
 import { Bursts } from "./Bursts";
 import { backdropTexture, dotTexture } from "./textures";
 
-export function Scene({ lite }: { lite: boolean }) {
+export function Scene({ tier }: { tier: Tier }) {
+  const q = TIER_SETTINGS[tier];
   const phase = useGame((s) => s.phase);
   const mode = useGame((s) => s.mode);
   const inGame = phase === "playing" || phase === "countdown";
@@ -33,7 +35,7 @@ export function Scene({ lite }: { lite: boolean }) {
 
       {/* A studio environment made of light panels gives facets something to sparkle with,
           and needs no HDR download (works on flaky venue Wi-Fi). */}
-      <Environment resolution={256} frames={1}>
+      <Environment key={q.envRes} resolution={q.envRes} frames={1}>
         <Lightformer form="ring" intensity={6} color="#ffffff" scale={8} position={[0, 4, -8]} />
         <Lightformer form="rect" intensity={4} color="#ffe2b0" scale={[20, 1.2, 1]} position={[0, 6, 2]} rotation-x={Math.PI / 2} />
         <Lightformer form="rect" intensity={3} color="#ffb3dc" scale={[2, 10, 1]} position={[-7, 0, 0]} rotation-y={Math.PI / 2} />
@@ -43,8 +45,8 @@ export function Scene({ lite }: { lite: boolean }) {
         <Lightformer form="rect" intensity={5} color="#ffffff" scale={[10, 0.6, 1]} position={[0, -5, 3]} rotation-x={-Math.PI / 2} />
       </Environment>
 
-      <StarTunnel count={lite ? 600 : 1300} />
-      <Sparkles count={lite ? 40 : 90} scale={[22, 14, 10]} size={3} speed={0.35} color="#ffd98a" opacity={0.7} />
+      <StarTunnel count={q.stars} />
+      <Sparkles count={q.sparkles} scale={[22, 14, 10]} size={3} speed={0.35} color="#ffd98a" opacity={0.7} />
 
       {showHero && <HeroGems phase={phase} />}
       {inGame && mode === "catch" && <CatchGame />}
@@ -55,10 +57,10 @@ export function Scene({ lite }: { lite: boolean }) {
       <Bursts />
       <CameraRig still={inGame && mode !== "catch"} />
 
-      {!lite && (
+      {q.bloom && (
         <EffectComposer multisampling={0}>
           <Bloom mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.2} intensity={1.0} radius={0.7} />
-          <Vignette eskil={false} offset={0.25} darkness={0.6} />
+          <Vignette eskil={false} offset={0.25} darkness={q.vignette ? 0.6 : 0} />
         </EffectComposer>
       )}
     </>
