@@ -9,7 +9,7 @@ export const maxDuration = 60;
 /** Push every unused coupon that isn't in Shopify yet (or changed) – also retries earlier failures. */
 export async function POST(req: Request) {
   if (!isAdmin(req)) return NextResponse.json({ ok: false, error: "Unauthorised" }, { status: 401 });
-  if (!shopifyConfigured()) return NextResponse.json({ ok: false, error: "Shopify is not connected (SHOPIFY_STORE / SHOPIFY_ADMIN_TOKEN)" }, { status: 400 });
+  if (!shopifyConfigured()) return NextResponse.json({ ok: false, error: "Shopify is not connected (set SHOPIFY_STORE and SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET)" }, { status: 400 });
   await ensureSchema();
   const rows = await sql()`
     SELECT id FROM coupons

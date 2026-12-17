@@ -7,21 +7,47 @@ import { sql } from "./db";
  *
  * Env (Vercel → Settings → Environment Variables):
  *   SHOPIFY_STORE           the store's myshopify domain, e.g. sitarabyvini.myshopify.com
- *   SHOPIFY_ADMIN_TOKEN     Admin API access token of a custom app (scopes: write_discounts, read_customers, write_customers)
- *   SHOPIFY_WEBHOOK_SECRET  signing secret for the "Order creation" webhook → https://<game-domain>/api/shopify/orders
+ *   SHOPIFY_CLIENT_ID +     the app's Client ID and Client secret (Shopify Dev Dashboard app installed on the store;
+ *   SHOPIFY_CLIENT_SECRET   scopes: write_discounts, read_discounts, read_customers, write_customers). A 24-hour access
+ *                           token is fetched with them automatically.
+ *   SHOPIFY_ADMIN_TOKEN     alternative to the two above: a fixed Admin API token (older "custom app", shpat_…)
+ *   SHOPIFY_WEBHOOK_SECRET  optional: signing secret of a webhook made in Settings → Notifications
+ *                           (webhooks registered by the app itself are signed with the client secret)
  *   SHOPIFY_COUPON_DAYS     optional: days a coupon stays valid online (default 30, 0 = no expiry)
  */
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2025-10";
 
 export function shopifyConfigured() {
-  return !!(process.env.SHOPIFY_STORE && process.env.SHOPIFY_ADMIN_TOKEN);
+  return !!(process.env.SHOPIFY_STORE && (process.env.SHOPIFY_ADMIN_TOKEN || (process.env.SHOPIFY_CLIENT_ID && process.env.SHOPIFY_CLIENT_SECRET)));
+}
+
+const storeHost = () => process.env.SHOPIFY_STORE!.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+let cachedToken: { value: string; expires: number } | null = null;
+
+/** Fixed token if given; otherwise the client-credentials grant (token lasts ~24 h, refreshed early). */
+async function accessToken(): Promise<string> {
+  if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
+  if (cachedToken && cachedToken.expires > Date.now()) return cachedToken.value;
+  const res = await fetch(`https://${storeHost()}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: process.env.SHOPIFY_CLIENT_ID!,
+      client_secret: process.env.SHOPIFY_CLIENT_SECRET!,
+    }),
+  });
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string };
+  if (!res.ok || !j.access_token) throw new Error(`Shopify token ${res.status}: ${j.error_description ?? "check client id/secret and that the app is installed"}`);
+  cachedToken = { value: j.access_token, expires: Date.now() + Math.max(60, (j.expires_in ?? 86400) - 600) * 1000 };
+  return cachedToken.value;
 }
 
 async function gql<T = Record<string, unknown>>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const store = process.env.SHOPIFY_STORE!.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  const res = await fetch(`https://${store}/admin/api/${API_VERSION}/graphql.json`, {
+  const res = await fetch(`https://${storeHost()}/admin/api/${API_VERSION}/graphql.json`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": process.env.SHOPIFY_ADMIN_TOKEN! },
+    headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": await accessToken() },
     body: JSON.stringify({ query, variables }),
   });
   const json = (await res.json().catch(() => ({}))) as { data?: T; errors?: unknown };
@@ -145,10 +171,11 @@ export async function syncCouponQuietly(couponId: string) {
 }
 
 export function verifyWebhook(rawBody: string, hmacHeader: string | null) {
-  const secret = process.env.SHOPIFY_WEBHOOK_SECRET;
-  if (!secret || !hmacHeader) return false;
-  const digest = createHmac("sha256", secret).update(rawBody, "utf8").digest("base64");
-  const a = Buffer.from(digest);
+  if (!hmacHeader) return false;
   const b = Buffer.from(hmacHeader);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return [process.env.SHOPIFY_WEBHOOK_SECRET, process.env.SHOPIFY_CLIENT_SECRET].some((secret) => {
+    if (!secret) return false;
+    const a = Buffer.from(createHmac("sha256", secret).update(rawBody, "utf8").digest("base64"));
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
 }

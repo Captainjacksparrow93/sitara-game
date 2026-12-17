@@ -86,18 +86,23 @@ customer account can use, once** (matched by email, then mobile number; a custom
 
 Setup:
 
-1. Shopify admin → **Settings → Apps and sales channels → Develop apps → Create an app** ("Sitara game").
-   Admin API scopes: `write_discounts`, `read_discounts`, `read_customers`, `write_customers`. Install it and copy the **Admin API access token**.
-2. Shopify admin → **Settings → Notifications → Webhooks → Create webhook**: event *Order creation*, format JSON,
-   URL `https://sitara.monkmediaone.tech/api/shopify/orders`. Copy the signing secret shown under the webhook list.
+1. **Shopify Dev Dashboard** (dev.shopify.com → your app): in the app's version/configuration, set Admin API scopes
+   `write_discounts`, `read_discounts`, `read_customers`, `write_customers`, release it, and **install it on the store**.
+   From **Settings** copy the **Client ID** and **Client secret**.
+2. Order webhook (either way works):
+   - in the app configuration add an `orders/create` webhook subscription to `https://sitara.monkmediaone.tech/api/shopify/orders`
+     (signed with the client secret, nothing more to copy), **or**
+   - Shopify admin → Settings → Notifications → Webhooks → *Order creation*, JSON, same URL; copy its signing secret into `SHOPIFY_WEBHOOK_SECRET`.
 3. Vercel → Environment Variables, then redeploy:
 
 | Variable | Example | Purpose |
 | --- | --- | --- |
 | `SHOPIFY_STORE` | `sitarabyvini-fuetjdgp.myshopify.com` | The store's *.myshopify.com* domain (not the custom domain) |
-| `SHOPIFY_ADMIN_TOKEN` | `shpat_…` | Admin API access token from step 1 |
-| `SHOPIFY_WEBHOOK_SECRET` | | Webhook signing secret from step 2 |
+| `SHOPIFY_CLIENT_ID` | | App Client ID |
+| `SHOPIFY_CLIENT_SECRET` | | App Client secret (the game fetches 24-hour access tokens with it) |
+| `SHOPIFY_WEBHOOK_SECRET` | | Only for a webhook made in Settings → Notifications |
 | `SHOPIFY_COUPON_DAYS` | `30` | Days a code stays valid online (`0` = no expiry) |
+| `SHOPIFY_ADMIN_TOKEN` | `shpat_…` | Instead of client ID/secret, if you have an older custom-app token |
 
 4. In `/admin` → Coupons, click **Sync to Shopify** once to push coupons won before the link was set up.
 
