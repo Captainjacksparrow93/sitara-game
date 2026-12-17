@@ -27,6 +27,8 @@ const HEAD: Record<string, string> = {
   completed_at: "Completed",
   created_at: "Issued",
   redeemed_at: "Redeemed",
+  redeemed_order: "Order",
+  shopify: "Shopify",
 };
 
 /** Staff-only dashboard. Sign in with ADMIN_EMAIL / ADMIN_PASSWORD (set in Vercel). */
@@ -69,6 +71,14 @@ export default function Admin() {
     else setErr("Could not update coupon");
   };
 
+  const syncShopify = async () => {
+    setErr("");
+    const res = await fetch("/api/admin/shopify-sync", { method: "POST" });
+    const j = (await res.json().catch(() => ({}))) as { synced?: number; remaining?: number; error?: string; errors?: string[] };
+    if (j.error || j.errors?.length) setErr(j.error ?? `Synced ${j.synced ?? 0}; ${j.remaining} left. ${j.errors![0]}`);
+    void load(view);
+  };
+
   return (
     <div className="admin">
       <header className="admin-top">
@@ -107,6 +117,11 @@ export default function Admin() {
           <button className="btn outline" type="button" onClick={() => load(view)}>
             Refresh
           </button>
+          {view === "coupons" && (
+            <button className="btn outline" type="button" onClick={syncShopify}>
+              Sync to Shopify
+            </button>
+          )}
           <a className="btn" href={`/api/admin/data?view=${view}&format=csv`}>
             Download CSV
           </a>

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { ensureSchema, sql, topScores } from "@/lib/db";
 import { MAX_PLAUSIBLE_SCORE, couponCode, discountFor, durationFor } from "@/lib/config";
 import { parsePlay } from "@/lib/validate";
 import { PHONE_UA } from "@/lib/device";
+import { syncCouponQuietly } from "@/lib/shopify";
 
 export const dynamic = "force-dynamic";
 
@@ -94,8 +95,10 @@ export async function POST(req: Request) {
         UPDATE coupons SET code = ${couponCode(p.id, pctAllowed)}, session_id = ${p.id}, discount_pct = ${pctAllowed}, created_at = now()
         WHERE id = ${prev.id}`;
     }
-    const [c] = await q`SELECT code, discount_pct, redeemed_at FROM coupons WHERE player_id = ${player.id} ORDER BY discount_pct DESC LIMIT 1`;
+    const [c] = await q`SELECT id, code, discount_pct, redeemed_at, shopify_code FROM coupons WHERE player_id = ${player.id} ORDER BY discount_pct DESC LIMIT 1`;
     if (c) coupon = { code: c.code, pct: c.discount_pct, redeemed: !!c.redeemed_at };
+    // Create/refresh the matching Shopify discount after replying, so the results screen isn't kept waiting.
+    if (c && !c.redeemed_at && c.shopify_code !== c.code) after(() => syncCouponQuietly(c.id));
 
     const [rank] = await q`
       SELECT

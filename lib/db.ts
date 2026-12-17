@@ -61,6 +61,12 @@ export function ensureSchema() {
         redeemed_at   timestamptz
       )`;
       await q`CREATE INDEX IF NOT EXISTS coupons_player_idx ON coupons (player_id)`;
+      // Shopify link: the store's discount id for this code, the code it was created with, the last
+      // sync error, and the online order that used it.
+      await q`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS shopify_id text`;
+      await q`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS shopify_code text`;
+      await q`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS shopify_error text`;
+      await q`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS redeemed_order text`;
     })().catch((e) => {
       schemaReady = null;
       throw e;

@@ -10,7 +10,7 @@ const VIEWS = {
     "best_catch", "best_toss", "best_match", "best_discount", "first_seen", "last_played",
   ],
   sessions: ["started_at", "name", "phone", "mode", "score", "treasures", "best_combo", "discount_pct", "coupon_code", "completed_at"],
-  coupons: ["code", "discount_pct", "name", "phone", "email", "mode", "score", "created_at", "redeemed_at"],
+  coupons: ["code", "discount_pct", "name", "phone", "email", "mode", "score", "created_at", "redeemed_at", "redeemed_order", "shopify"],
 } as const;
 type View = keyof typeof VIEWS;
 
@@ -41,7 +41,12 @@ async function load(view: View) {
       LIMIT 5000`;
   }
   return q`
-    SELECT c.code, c.discount_pct, p.name, p.phone, p.email, s.mode, s.score, c.created_at, c.redeemed_at
+    SELECT c.code, c.discount_pct, p.name, p.phone, p.email, s.mode, s.score, c.created_at, c.redeemed_at, c.redeemed_order,
+      CASE WHEN c.redeemed_order IS NOT NULL THEN 'Used online'
+           WHEN c.redeemed_at IS NOT NULL THEN 'Used at counter'
+           WHEN c.shopify_error IS NOT NULL THEN 'Not synced: ' || c.shopify_error
+           WHEN c.shopify_id IS NOT NULL AND c.shopify_code = c.code THEN 'Live in store'
+           ELSE 'Pending' END AS shopify
     FROM coupons c
     JOIN players p ON p.id = c.player_id
     JOIN game_sessions s ON s.id = c.session_id

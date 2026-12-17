@@ -74,6 +74,40 @@ Optional settings (redeploy after changing):
 | `NEXT_PUBLIC_COUNTRY_CODE` | `+91` | Phone prefix; `+91` enforces 10-digit Indian mobiles |
 | `NEXT_PUBLIC_ONSCREEN_KEYBOARD` | `true` | Set `false` if the panel has its own OS keyboard |
 
+## Shopify (sitarabyvini.com) coupons
+
+Every coupon the game issues is also created in Shopify as a discount code that **only that player's
+customer account can use, once** (matched by email, then mobile number; a customer is created, tagged
+`sitara-game`, if they don't have one). Upgrading to a better discount replaces the old Shopify code.
+
+- Online order uses the code → the "Order creation" webhook marks it **redeemed** in `/admin` (with the order number).
+- Marked redeemed at the counter → the code is **removed from Shopify**, so it can't be used twice. *Undo* puts it back.
+- `/admin` → Coupons shows each code's Shopify status; **Sync to Shopify** pushes any pending ones and retries failures.
+
+Setup:
+
+1. **Shopify Dev Dashboard** (dev.shopify.com → your app): in the app's version/configuration, set Admin API scopes
+   `write_discounts`, `read_discounts`, `read_customers`, `write_customers`, release it, and **install it on the store**.
+   From **Settings** copy the **Client ID** and **Client secret**.
+2. Order webhook (either way works):
+   - in the app configuration add an `orders/create` webhook subscription to `https://sitara.monkmediaone.tech/api/shopify/orders`
+     (signed with the client secret, nothing more to copy), **or**
+   - Shopify admin → Settings → Notifications → Webhooks → *Order creation*, JSON, same URL; copy its signing secret into `SHOPIFY_WEBHOOK_SECRET`.
+3. Vercel → Environment Variables, then redeploy:
+
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `SHOPIFY_STORE` | `sitarabyvini-fuetjdgp.myshopify.com` | The store's *.myshopify.com* domain (not the custom domain) |
+| `SHOPIFY_CLIENT_ID` | | App Client ID |
+| `SHOPIFY_CLIENT_SECRET` | | App Client secret (the game fetches 24-hour access tokens with it) |
+| `SHOPIFY_WEBHOOK_SECRET` | | Only for a webhook made in Settings → Notifications |
+| `SHOPIFY_COUPON_DAYS` | `30` | Days a code stays valid online (`0` = no expiry) |
+| `SHOPIFY_ADMIN_TOKEN` | `shpat_…` | Instead of client ID/secret, if you have an older custom-app token |
+
+4. In `/admin` → Coupons, click **Sync to Shopify** once to push coupons won before the link was set up.
+
+Customers must be **signed in** at checkout (or use the same email) for Shopify to accept a customer-only code.
+
 ## Built for a real booth
 
 - **Offline-safe.** Leads and scores are queued in local storage first and retried every 20 s; every write is an idempotent upsert, so there are no duplicates.
