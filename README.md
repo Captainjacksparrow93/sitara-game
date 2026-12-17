@@ -74,6 +74,35 @@ Optional settings (redeploy after changing):
 | `NEXT_PUBLIC_COUNTRY_CODE` | `+91` | Phone prefix; `+91` enforces 10-digit Indian mobiles |
 | `NEXT_PUBLIC_ONSCREEN_KEYBOARD` | `true` | Set `false` if the panel has its own OS keyboard |
 
+## Shopify (sitarabyvini.com) coupons
+
+Every coupon the game issues is also created in Shopify as a discount code that **only that player's
+customer account can use, once** (matched by email, then mobile number; a customer is created, tagged
+`sitara-game`, if they don't have one). Upgrading to a better discount replaces the old Shopify code.
+
+- Online order uses the code → the "Order creation" webhook marks it **redeemed** in `/admin` (with the order number).
+- Marked redeemed at the counter → the code is **removed from Shopify**, so it can't be used twice. *Undo* puts it back.
+- `/admin` → Coupons shows each code's Shopify status; **Sync to Shopify** pushes any pending ones and retries failures.
+
+Setup:
+
+1. Shopify admin → **Settings → Apps and sales channels → Develop apps → Create an app** ("Sitara game").
+   Admin API scopes: `write_discounts`, `read_discounts`, `read_customers`, `write_customers`. Install it and copy the **Admin API access token**.
+2. Shopify admin → **Settings → Notifications → Webhooks → Create webhook**: event *Order creation*, format JSON,
+   URL `https://sitara.monkmediaone.tech/api/shopify/orders`. Copy the signing secret shown under the webhook list.
+3. Vercel → Environment Variables, then redeploy:
+
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `SHOPIFY_STORE` | `sitarabyvini-fuetjdgp.myshopify.com` | The store's *.myshopify.com* domain (not the custom domain) |
+| `SHOPIFY_ADMIN_TOKEN` | `shpat_…` | Admin API access token from step 1 |
+| `SHOPIFY_WEBHOOK_SECRET` | | Webhook signing secret from step 2 |
+| `SHOPIFY_COUPON_DAYS` | `30` | Days a code stays valid online (`0` = no expiry) |
+
+4. In `/admin` → Coupons, click **Sync to Shopify** once to push coupons won before the link was set up.
+
+Customers must be **signed in** at checkout (or use the same email) for Shopify to accept a customer-only code.
+
 ## Built for a real booth
 
 - **Offline-safe.** Leads and scores are queued in local storage first and retried every 20 s; every write is an idempotent upsert, so there are no duplicates.
